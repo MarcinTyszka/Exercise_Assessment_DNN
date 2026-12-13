@@ -11,7 +11,6 @@ from model import PoseBaseMLP, PoseAssessmentLoss
 
 
 def get_safe_device():
-    # Selects CUDA if supported by the current PyTorch installation, otherwise CPU
     if torch.cuda.is_available():
         try:
             torch.zeros(1, device="cuda")
@@ -22,7 +21,6 @@ def get_safe_device():
 
 
 def setup_text_logger(log_filepath):
-    # Initializes searchable plain-text training log file
     os.makedirs(os.path.dirname(log_filepath), exist_ok=True)
     with open(log_filepath, "w", encoding="utf-8") as f:
         f.write(f"DNNDA Phase 2 Training Log - Started at {datetime.now().isoformat()}\n")
@@ -30,14 +28,12 @@ def setup_text_logger(log_filepath):
 
 
 def log_message(log_filepath, message):
-    # Prints message to console and appends it to the plain-text log
     print(message)
     with open(log_filepath, "a", encoding="utf-8") as f:
         f.write(message + "\n")
 
 
 def save_checkpoint(filepath, model, optimizer, epoch, loss, hparams, feat_mean, feat_std):
-    # Saves model weights, optimizer state, hyperparameters, and normalization stats
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     torch.save({
         "epoch": epoch,
@@ -51,7 +47,6 @@ def save_checkpoint(filepath, model, optimizer, epoch, loss, hparams, feat_mean,
 
 
 def compute_metrics(exercise_logits, form_logit, y_ex, y_form):
-    # Computes accuracy for exercise recognition and binary form evaluation
     pred_ex = torch.argmax(exercise_logits, dim=1)
     ex_acc = (pred_ex == y_ex).float().mean().item()
 
@@ -79,7 +74,6 @@ def run_training(args):
 
     X, y_ex, y_form = create_or_load_dataset()
 
-    # Shuffle indices with fixed seed before splitting 70% train / 15% val / 15% test
     rng = np.random.default_rng(42)
     perm = rng.permutation(len(X))
     X, y_ex, y_form = X[perm], y_ex[perm], y_form[perm]
@@ -91,7 +85,6 @@ def run_training(args):
     X_train, y_ex_train, y_form_train = X[:n_train], y_ex[:n_train], y_form[:n_train]
     X_val, y_ex_val, y_form_val = X[n_train:n_train + n_val], y_ex[n_train:n_train + n_val], y_form[n_train:n_train + n_val]
 
-    # Compute standardization statistics on training split
     feat_mean = X_train.mean(axis=0)
     feat_std = X_train.std(axis=0) + 1e-5
 
@@ -216,12 +209,12 @@ def run_training(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="DNNDA Phase 2 Training & Sanity Check")
-    parser.add_argument("--sanity_check", action="store_true", help="Overfit on a single batch")
-    parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs")
-    parser.add_argument("--batch_size", type=int, default=16, help="Batch size")
-    parser.add_argument("--lr", type=float, default=0.003, help="Learning rate")
-    parser.add_argument("--hidden_dim", type=int, default=128, help="Hidden layer dimension")
-    parser.add_argument("--optimizer", type=str, default="Adam", choices=["Adam", "SGD"])
+    parser.add_argument("sanity_check", action="store_true", help="Overfit on a single batch")
+    parser.add_argument("epochs", type=int, default=80, help="Number of training epochs")
+    parser.add_argument("batch_size", type=int, default=16, help="Batch size")
+    parser.add_argument("lr", type=float, default=0.003, help="Learning rate")
+    parser.add_argument("hidden_dim", type=int, default=128, help="Hidden layer dimension")
+    parser.add_argument("optimizer", type=str, default="Adam", choices=["Adam", "SGD"])
     args = parser.parse_args()
 
     run_training(args)

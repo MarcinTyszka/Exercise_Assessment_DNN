@@ -3,11 +3,10 @@ import numpy as np
 
 EXERCISE_CLASSES = ["Squat", "Push-up", "Lunge", "Pull-up", "Jumping_Jack"]
 NUM_BIOMECH_FEATURES = 12
-NUM_FEATURES = 33 * 4 + NUM_BIOMECH_FEATURES  # 144 total features
+NUM_FEATURES = 33 * 4 + NUM_BIOMECH_FEATURES
 
 
 def calculate_angle(a, b, c):
-    # Computes the interior 2D angle at vertex b normalized to [0, 1]
     a = np.array(a[:2], dtype=np.float32)
     b = np.array(b[:2], dtype=np.float32)
     c = np.array(c[:2], dtype=np.float32)
@@ -20,7 +19,6 @@ def calculate_angle(a, b, c):
 
 
 def extract_features_from_landmarks(landmarks):
-    # Normalizes 33 landmarks and computes 12 biomechanical posture and angle features
     coords = np.array([[lm.x, lm.y, lm.z, lm.visibility] for lm in landmarks], dtype=np.float32)
 
     hip_center = (coords[23, :3] + coords[24, :3]) / 2.0
@@ -30,8 +28,6 @@ def extract_features_from_landmarks(landmarks):
 
     normalized_xyz = np.clip((coords[:, :3] - hip_center) / torso_scale, -3.0, 3.0)
     normalized_landmarks = np.hstack([normalized_xyz, coords[:, 3:4]]).flatten()
-
-    # 8 Primary Joint Angles (normalized 0 to 1)
     l_elbow = calculate_angle(coords[11], coords[13], coords[15])
     r_elbow = calculate_angle(coords[12], coords[14], coords[16])
     l_shoulder = calculate_angle(coords[23], coords[11], coords[13])
@@ -40,8 +36,6 @@ def extract_features_from_landmarks(landmarks):
     r_hip = calculate_angle(coords[12], coords[24], coords[26])
     l_knee = calculate_angle(coords[23], coords[25], coords[27])
     r_knee = calculate_angle(coords[24], coords[26], coords[28])
-
-    # 4 Posture & Alignment Features (Torso Lean, Knee Valgus Ratio, Wrist-Ankle Span, Asymmetry)
     vertical_ref = hip_center[:2] + np.array([0.0, -1.0], dtype=np.float32)
     torso_lean = calculate_angle(vertical_ref, hip_center[:2], shoulder_center[:2])
 
@@ -74,7 +68,6 @@ def extract_features_from_landmarks(landmarks):
 
 
 def create_or_load_dataset(npz_path="data/pose_dataset.npz", num_samples=500):
-    # Loads the extracted dataset or creates a balanced fallback dataset
     if os.path.exists(npz_path):
         data = np.load(npz_path)
         if data["X"].shape[1] == NUM_FEATURES:

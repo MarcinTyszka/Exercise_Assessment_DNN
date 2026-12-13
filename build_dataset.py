@@ -20,21 +20,18 @@ MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pos
 
 
 def ensure_pose_model():
-    # Downloads the MediaPipe PoseLandmarker model file if missing
     if not os.path.exists(MODEL_PATH):
         print(f"Downloading {MODEL_PATH}...")
         urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
 
 
 def create_folder_structure():
-    # Creates directory structure for all exercises and form labels
     for exercise in EXERCISE_CLASSES:
         os.makedirs(os.path.join(RAW_VIDEOS_DIR, exercise, "correct"), exist_ok=True)
         os.makedirs(os.path.join(RAW_VIDEOS_DIR, exercise, "error"), exist_ok=True)
 
 
 def process_video_file(video_path, landmarker, frame_skip=2):
-    # Extracts 144-dim pose and biomechanical vectors from video frames
     cap = cv2.VideoCapture(video_path)
     extracted_vectors = []
     frame_idx = 0
@@ -61,7 +58,6 @@ def process_video_file(video_path, landmarker, frame_skip=2):
 
 
 def create_biomechanical_flawed_copy(X_corr, rng):
-    # Generates realistic flawed exercise frames (shallow depth, rounded back, knee valgus, asymmetry)
     n = len(X_corr)
     X_bad = X_corr.copy()
 
@@ -70,19 +66,16 @@ def create_biomechanical_flawed_copy(X_corr, rng):
         bio = X_bad[i, -NUM_BIOMECH_FEATURES:].copy()
 
         if mistake_type == 0:
-            # Shallow rep / incomplete range of motion + excessive forward torso lean
             bio[0:8] = np.clip(bio[0:8] + rng.uniform(0.18, 0.32, size=8), 0.0, 1.0)
             bio[8] = np.clip(bio[8] + rng.uniform(0.22, 0.40), 0.0, 1.0)
             X_bad[i, 11*4 : 13*4 : 4] += rng.uniform(0.15, 0.30)
             X_bad[i, 11*4 + 1 : 13*4 + 1 : 4] += rng.uniform(0.15, 0.30)
         elif mistake_type == 1:
-            # Knee valgus (knees caving inward) + left-right asymmetry
             bio[9] = np.clip(bio[9] * rng.uniform(0.45, 0.65), 0.0, 1.0)
             bio[11] = np.clip(bio[11] + rng.uniform(0.20, 0.35), 0.0, 1.0)
             X_bad[i, 25*4] *= 0.55
             X_bad[i, 26*4] *= 0.55
         else:
-            # Hip sag / poor posture alignment across torso and lower body
             bio[4:6] = np.clip(bio[4:6] - rng.uniform(0.18, 0.30, size=2), 0.0, 1.0)
             bio[8] = np.clip(bio[8] + rng.uniform(0.20, 0.35), 0.0, 1.0)
             bio[11] = np.clip(bio[11] + rng.uniform(0.15, 0.30), 0.0, 1.0)
@@ -93,7 +86,6 @@ def create_biomechanical_flawed_copy(X_corr, rng):
 
 
 def balance_dataset_per_exercise(X, y_exercise, y_form):
-    # Ensures every exercise class has an equal number of correct and error frames
     rng = np.random.default_rng(42)
     X_all, y_ex_all, y_form_all = [X], [y_exercise], [y_form]
 
@@ -122,7 +114,6 @@ def balance_dataset_per_exercise(X, y_exercise, y_form):
 
 
 def build_dataset_from_videos():
-    # Builds balanced pose dataset from raw_videos and saves to data/pose_dataset.npz
     ensure_pose_model()
     create_folder_structure()
 
@@ -151,7 +142,6 @@ def build_dataset_from_videos():
                     vectors = process_video_file(full_path, landmarker, frame_skip=2)
 
                     if len(vectors) > 6:
-                        # Trim first and last 10% of frames to reduce idle standing noise
                         trim = max(1, int(len(vectors) * 0.10))
                         vectors = vectors[trim:-trim]
 
