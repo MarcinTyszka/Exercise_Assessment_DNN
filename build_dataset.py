@@ -85,14 +85,8 @@ def create_biomechanical_flawed_copy(X_corr, rng):
     return X_bad
 
 
-<<<<<<< HEAD
 def balance_dataset_per_exercise(X, y_exercise, y_form):
     rng = np.random.default_rng(42)
-=======
-def balance_dataset_per_exercise(X, y_exercise, y_form, seed=42):
-    # Ensures every exercise class has an equal number of correct and error frames (call on train split only)
-    rng = np.random.default_rng(seed)
->>>>>>> 6460b0f068da09c82ba202fc76338ca27b4ca7cc
     X_all, y_ex_all, y_form_all = [X], [y_exercise], [y_form]
 
     for ex_idx in range(len(EXERCISE_CLASSES)):
@@ -120,10 +114,6 @@ def balance_dataset_per_exercise(X, y_exercise, y_form, seed=42):
 
 
 def build_dataset_from_videos():
-<<<<<<< HEAD
-=======
-    # Builds pose dataset with video-level IDs from raw_videos and saves to data/pose_dataset.npz
->>>>>>> 6460b0f068da09c82ba202fc76338ca27b4ca7cc
     ensure_pose_model()
     create_folder_structure()
 
