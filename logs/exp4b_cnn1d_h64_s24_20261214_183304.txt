@@ -1,0 +1,65 @@
+DNNDA Phase 3 Training Log - Started at 2026-12-14T18:33:04.046100
+--------------------------------------------------------------------------------
+Run: exp4b_cnn1d_h64_s24 | Device: cuda | Hyperparameters: {'model_type': 'cnn1d', 'seq_len': 24, 'lr': 0.0004, 'hidden_dim': 64, 'batch_size': 32, 'optimizer': 'AdamW', 'weight_decay': 0.03, 'dropout': 0.4, 'label_smoothing': 0.05, 'scheduler': 'cosine', 'augment': True, 'noise_std': 0.02, 'sanity_check': False}
+Split summary -> Train: 5342 frames (54 vids) | Val: 1584 frames (10 vids) | Test: 1713 frames (10 vids)
+Video ID overlap -> Train∩Val: 0 | Train∩Test: 0 | Val∩Test: 0
+Sequence windows (seq_len=24) after train oversampling -> Train: 6746 windows (Correct: 3373, Error: 3373)
+Epoch [001/080] | LR: 0.000400 | Train Loss: 1.2205 | Ex Acc: 0.8943 | Form Acc: 0.8001 | Val Loss: 1.0116 | Val Ex Acc: 0.9451 | Val Form Acc: 0.9160 | Val F1: 0.9388
+Epoch [002/080] | LR: 0.000400 | Train Loss: 0.5822 | Ex Acc: 0.9839 | Form Acc: 0.9573 | Val Loss: 0.7166 | Val Ex Acc: 0.9495 | Val Form Acc: 0.9571 | Val F1: 0.9690
+Epoch [003/080] | LR: 0.000399 | Train Loss: 0.4585 | Ex Acc: 0.9888 | Form Acc: 0.9735 | Val Loss: 0.8424 | Val Ex Acc: 0.9811 | Val Form Acc: 0.9223 | Val F1: 0.9438
+Epoch [004/080] | LR: 0.000399 | Train Loss: 0.3962 | Ex Acc: 0.9917 | Form Acc: 0.9796 | Val Loss: 0.8565 | Val Ex Acc: 0.9722 | Val Form Acc: 0.9148 | Val F1: 0.9386
+Epoch [005/080] | LR: 0.000398 | Train Loss: 0.3662 | Ex Acc: 0.9948 | Form Acc: 0.9812 | Val Loss: 0.8434 | Val Ex Acc: 0.9729 | Val Form Acc: 0.9274 | Val F1: 0.9476
+Epoch [006/080] | LR: 0.000396 | Train Loss: 0.3281 | Ex Acc: 0.9954 | Form Acc: 0.9893 | Val Loss: 0.6344 | Val Ex Acc: 0.9691 | Val Form Acc: 0.9653 | Val F1: 0.9749
+Epoch [007/080] | LR: 0.000395 | Train Loss: 0.3319 | Ex Acc: 0.9975 | Form Acc: 0.9879 | Val Loss: 1.0695 | Val Ex Acc: 0.9697 | Val Form Acc: 0.8996 | Val F1: 0.9281
+Epoch [008/080] | LR: 0.000393 | Train Loss: 0.3053 | Ex Acc: 0.9988 | Form Acc: 0.9918 | Val Loss: 0.9097 | Val Ex Acc: 0.9729 | Val Form Acc: 0.9230 | Val F1: 0.9452
+Epoch [009/080] | LR: 0.000390 | Train Loss: 0.3269 | Ex Acc: 0.9976 | Form Acc: 0.9875 | Val Loss: 1.1721 | Val Ex Acc: 0.9811 | Val Form Acc: 0.9003 | Val F1: 0.9274
+Epoch [010/080] | LR: 0.000388 | Train Loss: 0.3041 | Ex Acc: 0.9981 | Form Acc: 0.9909 | Val Loss: 1.4308 | Val Ex Acc: 0.9596 | Val Form Acc: 0.8561 | Val F1: 0.8995
+Epoch [011/080] | LR: 0.000385 | Train Loss: 0.2976 | Ex Acc: 0.9984 | Form Acc: 0.9927 | Val Loss: 0.9000 | Val Ex Acc: 0.9867 | Val Form Acc: 0.9419 | Val F1: 0.9577
+Epoch [012/080] | LR: 0.000382 | Train Loss: 0.2804 | Ex Acc: 0.9987 | Form Acc: 0.9946 | Val Loss: 1.1825 | Val Ex Acc: 0.9634 | Val Form Acc: 0.9192 | Val F1: 0.9418
+Epoch [013/080] | LR: 0.000378 | Train Loss: 0.2771 | Ex Acc: 0.9991 | Form Acc: 0.9946 | Val Loss: 0.8492 | Val Ex Acc: 0.9520 | Val Form Acc: 0.9501 | Val F1: 0.9646
+Epoch [014/080] | LR: 0.000375 | Train Loss: 0.2701 | Ex Acc: 0.9996 | Form Acc: 0.9967 | Val Loss: 1.7992 | Val Ex Acc: 0.9735 | Val Form Acc: 0.8441 | Val F1: 0.8922
+Epoch [015/080] | LR: 0.000371 | Train Loss: 0.2858 | Ex Acc: 0.9997 | Form Acc: 0.9945 | Val Loss: 0.9735 | Val Ex Acc: 0.9855 | Val Form Acc: 0.9369 | Val F1: 0.9551
+Epoch [016/080] | LR: 0.000367 | Train Loss: 0.2824 | Ex Acc: 0.9993 | Form Acc: 0.9936 | Val Loss: 1.1457 | Val Ex Acc: 0.9823 | Val Form Acc: 0.9236 | Val F1: 0.9450
+Epoch [017/080] | LR: 0.000362 | Train Loss: 0.2826 | Ex Acc: 0.9994 | Form Acc: 0.9936 | Val Loss: 0.9610 | Val Ex Acc: 0.9552 | Val Form Acc: 0.9419 | Val F1: 0.9589
+Epoch [018/080] | LR: 0.000357 | Train Loss: 0.2621 | Ex Acc: 0.9993 | Form Acc: 0.9969 | Val Loss: 1.2752 | Val Ex Acc: 0.9577 | Val Form Acc: 0.9040 | Val F1: 0.9305
+Epoch [019/080] | LR: 0.000353 | Train Loss: 0.2771 | Ex Acc: 0.9999 | Form Acc: 0.9938 | Val Loss: 0.8954 | Val Ex Acc: 0.9539 | Val Form Acc: 0.9426 | Val F1: 0.9594
+Epoch [020/080] | LR: 0.000347 | Train Loss: 0.2709 | Ex Acc: 0.9999 | Form Acc: 0.9954 | Val Loss: 0.8350 | Val Ex Acc: 0.9419 | Val Form Acc: 0.9609 | Val F1: 0.9722
+Epoch [021/080] | LR: 0.000342 | Train Loss: 0.2696 | Ex Acc: 0.9996 | Form Acc: 0.9954 | Val Loss: 1.2081 | Val Ex Acc: 0.9564 | Val Form Acc: 0.9028 | Val F1: 0.9320
+Epoch [022/080] | LR: 0.000336 | Train Loss: 0.2563 | Ex Acc: 0.9993 | Form Acc: 0.9979 | Val Loss: 1.2831 | Val Ex Acc: 0.9470 | Val Form Acc: 0.9230 | Val F1: 0.9444
+Epoch [023/080] | LR: 0.000331 | Train Loss: 0.2645 | Ex Acc: 0.9999 | Form Acc: 0.9966 | Val Loss: 1.0232 | Val Ex Acc: 0.9407 | Val Form Acc: 0.9457 | Val F1: 0.9610
+Epoch [024/080] | LR: 0.000325 | Train Loss: 0.2543 | Ex Acc: 0.9999 | Form Acc: 0.9979 | Val Loss: 0.9521 | Val Ex Acc: 0.9691 | Val Form Acc: 0.9508 | Val F1: 0.9651
+Epoch [025/080] | LR: 0.000318 | Train Loss: 0.2504 | Ex Acc: 0.9997 | Form Acc: 0.9982 | Val Loss: 0.8356 | Val Ex Acc: 0.9949 | Val Form Acc: 0.9602 | Val F1: 0.9719
+Epoch [026/080] | LR: 0.000312 | Train Loss: 0.2680 | Ex Acc: 1.0000 | Form Acc: 0.9948 | Val Loss: 1.0015 | Val Ex Acc: 0.9375 | Val Form Acc: 0.9388 | Val F1: 0.9568
+Early stopping triggered at epoch 26 (no val loss improvement for 20 epochs).
+--------------------------------------------------------------------------------
+Held-Out Test Evaluation (Best Epoch 6): Test Loss: 0.8504 | Test Ex Acc: 0.9183 | Test Form Acc: 0.9416 | Test Form F1: 0.9600 (P: 0.9678, R: 0.9524)
+
+Exercise Confusion Matrix (Rows=True, Cols=Pred):
+                      Squat     Push-up       Lunge     Pull-up Jumping_Jac
+Squat                   444           4           3           0           0
+Push-up                   0         396           0           0           0
+Lunge                     0           0         250           0           0
+Pull-up                   0           0           0         322           0
+Jumping_Jack             19           0           0         114         161
+
+Per-Exercise Breakdown (Held-Out Test):
+  - Squat         : Ex Acc = 0.9845 | Form Acc = 1.0000 | Frames = 451
+  - Push-up       : Ex Acc = 1.0000 | Form Acc = 0.9141 | Frames = 396
+  - Lunge         : Ex Acc = 1.0000 | Form Acc = 1.0000 | Frames = 250
+  - Pull-up       : Ex Acc = 1.0000 | Form Acc = 0.8944 | Frames = 322
+  - Jumping_Jack  : Ex Acc = 0.5476 | Form Acc = 0.8912 | Frames = 294
+
+Video-Level Evaluation (10 unseen test videos):
+  - Video 00 | True: Squat        (OK ) | Pred: Squat        (OK , p=0.99)
+  - Video 14 | True: Squat        (ERR) | Pred: Squat        (ERR, p=0.00)
+  - Video 16 | True: Push-up      (OK ) | Pred: Push-up      (OK , p=0.92)
+  - Video 25 | True: Push-up      (ERR) | Pred: Push-up      (ERR, p=0.12)
+  - Video 34 | True: Lunge        (OK ) | Pred: Lunge        (OK , p=0.95)
+  - Video 43 | True: Lunge        (ERR) | Pred: Lunge        (ERR, p=0.01)
+  - Video 50 | True: Pull-up      (OK ) | Pred: Pull-up      (OK , p=0.99)
+  - Video 53 | True: Pull-up      (ERR) | Pred: Pull-up      (OK , p=1.00)
+  - Video 61 | True: Jumping_Jack (OK ) | Pred: Pull-up      (OK , p=0.80)
+  - Video 71 | True: Jumping_Jack (ERR) | Pred: Jumping_Jack (ERR, p=0.00)
+Video-Level Summary -> Ex Acc: 9/10 (0.9000) | Form Acc: 9/10 (0.9000)
+
+Training finished. Best Loss: 0.634410. Saved to: checkpoints/exp4b_cnn1d_h64_s24_best.pt

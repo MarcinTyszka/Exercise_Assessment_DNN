@@ -16,7 +16,7 @@ from feature_extraction import (
     EXERCISE_CLASSES,
     NUM_FEATURES
 )
-from model import build_model
+from model import build_model, is_sequence_model
 
 MODEL_PATH = "pose_landmarker_lite.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
@@ -30,7 +30,6 @@ POSE_CONNECTIONS = [
 
 
 def get_safe_device():
-    # Selects CUDA if supported by current PyTorch install, otherwise CPU
     if torch.cuda.is_available():
         try:
             torch.zeros(1, device="cuda")
@@ -40,8 +39,22 @@ def get_safe_device():
     return torch.device("cpu")
 
 
+def list_available_checkpoints(ckpt_dir="checkpoints"):
+    if not os.path.isdir(ckpt_dir):
+        return []
+    files = sorted([f for f in os.listdir(ckpt_dir) if f.endswith(".pt")])
+    preferred = [
+        "exp4d_bigru_h64_s24_best.pt",
+        "exp3b_bigru_best.pt",
+        "exp3a_cnn1d_best.pt",
+        "latest_demo_model.pt",
+        "exp0_baseline_best.pt"
+    ]
+    ordered = [f for f in preferred if f in files] + [f for f in files if f not in preferred]
+    return [os.path.join(ckpt_dir, f) for f in ordered]
+
+
 def resize_frame(rgb_image, target_width):
-    # Resizes video frame proportionally to target_width
     h, w, _ = rgb_image.shape
     if w == target_width:
         return rgb_image
@@ -51,7 +64,6 @@ def resize_frame(rgb_image, target_width):
 
 
 def draw_pose_skeleton(rgb_image, landmarks, is_correct=True):
-    # Draws MediaPipe body joints and bone connections colored by form status
     h, w, _ = rgb_image.shape
     points = {}
     bone_color = (0, 230, 100) if is_correct else (255, 60, 60)
@@ -73,13 +85,16 @@ def load_trained_model(checkpoint_path="checkpoints/latest_demo_model.pt"):
     feat_mean = np.zeros(NUM_FEATURES, dtype=np.float32)
     feat_std = np.ones(NUM_FEATURES, dtype=np.float32)
     test_indices = None
+    hparams = {"model_type": "base_mlp", "seq_len": 1, "hidden_dim": 128}
 
-    if os.path.exists(checkpoint_path):
+    if checkpoint_path and os.path.exists(checkpoint_path):
         ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
-        hparams = ckpt.get("hparams", {})
+        hparams = ckpt.get("hparams", hparams)
         model_type = hparams.get("model_type", "base_mlp")
         hidden_dim = hparams.get("hidden_dim", 128)
         dropout = hparams.get("dropout", 0.35)
+        seq_len = hparams.get("seq_len", 1)
+
         model = build_model(
             model_type=model_type,
             input_dim=NUM_FEATURES,
@@ -91,24 +106,35 @@ def load_trained_model(checkpoint_path="checkpoints/latest_demo_model.pt"):
         feat_mean = ckpt.get("feat_mean", feat_mean)
         feat_std = ckpt.get("feat_std", feat_std)
         test_indices = ckpt.get("test_indices", None)
-        status = f"Loaded {model_type} checkpoint (Epoch {ckpt['epoch']}, Val Loss: {ckpt['loss']:.4f})"
+        status = (
+            f"Loaded **{os.path.basename(checkpoint_path)}** | "
+            f"Arch: `{model_type}` (hidden={hidden_dim}, seq_len={seq_len}) | "
+            f"Best Epoch: {ckpt['epoch']} | Val Loss: {ckpt['loss']:.4f}"
+        )
     else:
         model = build_model("base_mlp", input_dim=NUM_FEATURES, hidden_dim=128, num_exercises=len(EXERCISE_CLASSES))
         status = "Warning: No checkpoint found. Run train.py first."
 
     model.to(device)
     model.eval()
-    return model, device, feat_mean, feat_std, test_indices, status
+    return model, device, feat_mean, feat_std, test_indices, hparams, status
+
+
+def load_dataset_with_video_ids(npz_path="data/pose_dataset.npz"):
+    X, y_ex, y_form = create_or_load_dataset(npz_path)
+    if os.path.exists(npz_path):
+        data = np.load(npz_path)
+        if "video_ids" in data and len(data["video_ids"]) == len(X):
+            return X, y_ex, y_form, data["video_ids"]
+    return X, y_ex, y_form, np.arange(len(X), dtype=np.int64)
 
 
 def evaluate_biomechanical_penalties(pred_ex, raw_feature_vec):
-    # Evaluates biomechanical posture rules to flag clear postural faults
     bio = raw_feature_vec[-12:]
     torso_lean_deg = bio[8] * 180.0
     knee_valgus_ratio = bio[9] * 2.5
     asymmetry = bio[11] * 180.0
 
-    # Normalized horizontal shoulder span (landmarks 11 and 12) to avoid 2D knee-valgus false positives on side views
     shoulder_span_x = abs(float(raw_feature_vec[11 * 4] - raw_feature_vec[12 * 4]))
     is_frontal_view = shoulder_span_x >= 0.35
 
@@ -137,10 +163,18 @@ def evaluate_biomechanical_penalties(pred_ex, raw_feature_vec):
     return penalty, reasons
 
 
-def predict_single_feature_vector(model, device, feat_mean, feat_std, raw_feature_vec):
-    # Standardizes input vector, runs neural inference, and computes optional biomechanical penalty
-    norm_vec = (raw_feature_vec - feat_mean) / feat_std
-    tensor_in = torch.tensor(norm_vec, dtype=torch.float32).unsqueeze(0).to(device)
+def run_model_inference(
+    model, device, feat_mean, feat_std, raw_input, model_type, use_biomech_rules=True
+):
+    # Supports both single-frame (144,) and sequence (T, 144) raw inputs
+    if is_sequence_model(model_type):
+        norm_seq = (raw_input - feat_mean) / feat_std
+        tensor_in = torch.tensor(norm_seq, dtype=torch.float32).unsqueeze(0).to(device)
+        current_raw_frame = raw_input[-1]
+    else:
+        current_raw_frame = raw_input[-1] if raw_input.ndim == 2 else raw_input
+        norm_vec = (current_raw_frame - feat_mean) / feat_std
+        tensor_in = torch.tensor(norm_vec, dtype=torch.float32).unsqueeze(0).to(device)
 
     with torch.no_grad():
         ex_logits, form_logit = model(tensor_in)
@@ -150,14 +184,27 @@ def predict_single_feature_vector(model, device, feat_mean, feat_std, raw_featur
     pred_idx = int(np.argmax(ex_probs))
     pred_ex = EXERCISE_CLASSES[pred_idx]
 
-    penalty, reasons = evaluate_biomechanical_penalties(pred_ex, raw_feature_vec)
-    final_form_prob = float(np.clip(nn_form_prob - penalty, 0.01, 0.99))
+    penalty, reasons = evaluate_biomechanical_penalties(pred_ex, current_raw_frame)
+    if use_biomech_rules:
+        final_form_prob = float(np.clip(nn_form_prob - penalty, 0.01, 0.99))
+    else:
+        final_form_prob = nn_form_prob
 
     return pred_ex, float(ex_probs[pred_idx]), nn_form_prob, final_form_prob, reasons
 
 
-def process_uploaded_video(video_bytes, model, device, feat_mean, feat_std, threshold, process_width=640):
-    # Processes uploaded video, overlays skeleton and form telemetry, and caches frames for replay
+def build_causal_window_from_history(feature_history, seq_len, stride=2):
+    # Samples every `stride`-th frame backwards to match frame_skip=2 training tempo
+    sampled = feature_history[::-stride][:seq_len][::-1]
+    if len(sampled) < seq_len:
+        pad = [sampled[0]] * (seq_len - len(sampled))
+        sampled = pad + sampled
+    return np.stack(sampled, axis=0).astype(np.float32)
+
+
+def process_uploaded_video(
+    video_bytes, model, device, feat_mean, feat_std, hparams, threshold, use_biomech_rules, process_width=640
+):
     if not os.path.exists(MODEL_PATH):
         urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
 
@@ -169,6 +216,14 @@ def process_uploaded_video(video_bytes, model, device, feat_mean, feat_std, thre
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     processed_frames = []
     error_frame_count = 0
+    detected_frame_count = 0
+    ex_votes = []
+    form_scores = []
+
+    model_type = hparams.get("model_type", "base_mlp")
+    seq_len = int(hparams.get("seq_len", 1))
+    use_seq = is_sequence_model(model_type)
+    feature_history = []
 
     base_options = python.BaseOptions(model_asset_path=MODEL_PATH)
     options = vision.PoseLandmarkerOptions(
@@ -193,9 +248,20 @@ def process_uploaded_video(video_bytes, model, device, feat_mean, feat_std, thre
             if detection_result.pose_landmarks and len(detection_result.pose_landmarks) > 0:
                 landmarks = detection_result.pose_landmarks[0]
                 features, angles_deg = extract_features_from_landmarks(landmarks)
-                pred_ex, ex_conf, nn_form_prob, form_prob, reasons = predict_single_feature_vector(
-                    model, device, feat_mean, feat_std, features
+                feature_history.append(features)
+                detected_frame_count += 1
+
+                if use_seq:
+                    model_input = build_causal_window_from_history(feature_history, seq_len=seq_len, stride=2)
+                else:
+                    model_input = features
+
+                pred_ex, ex_conf, nn_form_prob, form_prob, reasons = run_model_inference(
+                    model, device, feat_mean, feat_std, model_input, model_type, use_biomech_rules
                 )
+                ex_votes.append(pred_ex)
+                form_scores.append(form_prob)
+
                 is_correct = form_prob >= threshold
                 if not is_correct:
                     error_frame_count += 1
@@ -216,7 +282,7 @@ def process_uploaded_video(video_bytes, model, device, feat_mean, feat_std, thre
                 reason_str = f" | **Issue:** {', '.join(reasons)}" if reasons else ""
                 summary_text = (
                     f"**Predicted Exercise:** {pred_ex} ({ex_conf * 100:.1f}%) | "
-                    f"**Form:** {form_label} (NN: {nn_form_prob * 100:.1f}%, Adjusted: {form_prob * 100:.1f}%) | "
+                    f"**Form:** {form_label} (NN: {nn_form_prob * 100:.1f}%, Final: {form_prob * 100:.1f}%) | "
                     f"**Knee L/R:** {angles_deg[4]:.0f}° / {angles_deg[5]:.0f}° | "
                     f"**Torso Lean:** {angles_deg[6]:.0f}°{reason_str}"
                 )
@@ -227,30 +293,50 @@ def process_uploaded_video(video_bytes, model, device, feat_mean, feat_std, thre
 
     cap.release()
     os.remove(tfile.name)
-    return processed_frames, fps, error_frame_count
+
+    dominant_ex = max(set(ex_votes), key=ex_votes.count) if ex_votes else "Unknown"
+    mean_form_score = float(np.mean(form_scores)) if form_scores else 0.0
+    return processed_frames, fps, error_frame_count, detected_frame_count, dominant_ex, mean_form_score
 
 
-st.set_page_config(page_title="DNNDA Phase 2 - Exercise Assessment Demo", layout="wide")
-st.title("Intelligent System for Exercise Assessment & Correction (Phase 2 Demo)")
+st.set_page_config(page_title="DNNDA Phase 3 - Exercise Assessment Demo", layout="wide")
+st.title("Intelligent System for Exercise Assessment & Correction (Phase 3 Final Demo)")
 
-model, device, feat_mean, feat_std, test_indices, model_status = load_trained_model()
+available_ckpts = list_available_checkpoints("checkpoints")
+if available_ckpts:
+    selected_ckpt = st.sidebar.selectbox(
+        "Select Model Checkpoint (Baseline vs Final):",
+        available_ckpts,
+        format_func=os.path.basename
+    )
+else:
+    selected_ckpt = "checkpoints/latest_demo_model.pt"
+
+model, device, feat_mean, feat_std, test_indices, hparams, model_status = load_trained_model(selected_ckpt)
 st.info(model_status)
 
 mode = st.sidebar.radio(
     "Select Test Data Input Mode:",
-    ["Pre-existing Test Dataset Sample", "Upload Workout Video (.mp4)"]
+    ["Upload Workout Video (.mp4)", "Pre-existing Test Dataset Sample"]
 )
 form_threshold = st.sidebar.slider(
     "Form Strictness Threshold", min_value=0.20, max_value=0.85, value=0.50, step=0.05
 )
+use_biomech_rules = st.sidebar.checkbox(
+    "Apply Biomechanical Safety Rules (Hybrid Mode)", value=True
+)
+
+model_type = hparams.get("model_type", "base_mlp")
+seq_len = int(hparams.get("seq_len", 1))
 
 if mode == "Pre-existing Test Dataset Sample":
-    st.subheader("Evaluate on Held-Out Test Data")
-    X, y_ex, y_form = create_or_load_dataset()
+    st.subheader("Evaluate on Held-Out Test Data (Unseen Videos)")
+    X, y_ex, y_form, video_ids = load_dataset_with_video_ids()
 
     if test_indices is not None and len(test_indices) > 0 and int(np.max(test_indices)) < len(X):
-        valid_indices = np.array(test_indices, dtype=np.int64)
-        st.caption(f"Showing {len(valid_indices)} unseen held-out test samples saved from training split.")
+        valid_indices = np.array(sorted(test_indices), dtype=np.int64)
+        n_test_vids = len(np.unique(video_ids[valid_indices]))
+        st.caption(f"Showing {len(valid_indices)} frames across {n_test_vids} unseen held-out test videos.")
     else:
         valid_indices = np.arange(len(X), dtype=np.int64)
         st.caption("Showing full dataset samples (re-run train.py to restrict to held-out test split).")
@@ -258,25 +344,37 @@ if mode == "Pre-existing Test Dataset Sample":
     pos_idx = st.slider("Select Held-Out Test Sample", min_value=0, max_value=len(valid_indices) - 1, value=0)
     sample_idx = int(valid_indices[pos_idx])
     sample_features = X[sample_idx]
+    sample_vid = int(video_ids[sample_idx])
     true_exercise = EXERCISE_CLASSES[int(y_ex[sample_idx])]
     true_form = "Correct Form" if y_form[sample_idx] == 1.0 else "Form Error Detected"
 
-    pred_exercise, ex_conf, nn_form_prob, form_prob, reasons = predict_single_feature_vector(
-        model, device, feat_mean, feat_std, sample_features
+    if is_sequence_model(model_type):
+        vid_frames_up_to = np.where((video_ids == sample_vid) & (np.arange(len(X)) <= sample_idx))[0]
+        if len(vid_frames_up_to) >= seq_len:
+            win_idx = vid_frames_up_to[-seq_len:]
+        else:
+            pad = np.full(seq_len - len(vid_frames_up_to), vid_frames_up_to[0], dtype=np.int64)
+            win_idx = np.concatenate([pad, vid_frames_up_to])
+        model_input = X[win_idx]
+    else:
+        model_input = sample_features
+
+    pred_exercise, ex_conf, nn_form_prob, form_prob, reasons = run_model_inference(
+        model, device, feat_mean, feat_std, model_input, model_type, use_biomech_rules
     )
     pred_form = "Correct Form" if form_prob >= form_threshold else "Form Error Detected"
 
     col1, col2 = st.columns(2)
     with col1:
         st.markdown("**Ground Truth Label**")
-        st.write(f"Dataset Row Index: **{sample_idx}**")
+        st.write(f"Video ID: **{sample_vid}** | Dataset Frame Index: **{sample_idx}**")
         st.write(f"Exercise: **{true_exercise}**")
         st.write(f"Form Status: **{true_form}**")
 
     with col2:
-        st.markdown("**Base Model Prediction**")
+        st.markdown(f"**Model Prediction (`{model_type}`)**")
         st.write(f"Predicted Exercise: **{pred_exercise}** (Confidence: {ex_conf * 100:.1f}%)")
-        st.write(f"Predicted Form: **{pred_form}** (NN Score: {nn_form_prob * 100:.1f}%, Adjusted: {form_prob * 100:.1f}%)")
+        st.write(f"Predicted Form: **{pred_form}** (NN Score: {nn_form_prob * 100:.1f}%, Final: {form_prob * 100:.1f}%)")
         if reasons:
             st.warning("Biomechanical flags: " + ", ".join(reasons))
 
@@ -293,34 +391,48 @@ if mode == "Pre-existing Test Dataset Sample":
     st.table({name: [f"{val:.1f} deg"] for name, val in zip(metric_names, metric_vals)})
 
 else:
-    st.subheader("Upload Video for Real-Time MediaPipe + Base Model Inference")
+    st.subheader(f"Upload Video for Real-Time MediaPipe + `{model_type}` Inference")
     display_width = st.sidebar.slider("Video Display Width (px)", min_value=280, max_value=900, value=480, step=20)
     uploaded_file = st.file_uploader("Upload MP4 / AVI Exercise Video", type=["mp4", "avi", "mov"])
 
     if uploaded_file is not None:
-        file_key = f"{uploaded_file.name}_{uploaded_file.size}_{form_threshold}"
+        file_key = f"{uploaded_file.name}_{uploaded_file.size}_{selected_ckpt}_{form_threshold}_{use_biomech_rules}"
 
         if st.session_state.get("video_key") != file_key:
             with st.spinner("Processing video frames with MediaPipe Pose..."):
-                frames, fps, err_cnt = process_uploaded_video(
-                    uploaded_file.getvalue(), model, device, feat_mean, feat_std, form_threshold, process_width=640
+                frames, fps, err_cnt, det_cnt, dom_ex, mean_score = process_uploaded_video(
+                    uploaded_file.getvalue(),
+                    model, device, feat_mean, feat_std, hparams,
+                    form_threshold, use_biomech_rules, process_width=640
                 )
                 st.session_state["video_key"] = file_key
                 st.session_state["processed_frames"] = frames
                 st.session_state["video_fps"] = fps
                 st.session_state["error_count"] = err_cnt
+                st.session_state["detected_count"] = det_cnt
+                st.session_state["dominant_ex"] = dom_ex
+                st.session_state["mean_form_score"] = mean_score
                 st.session_state["should_play"] = True
 
         frames = st.session_state.get("processed_frames", [])
         fps = st.session_state.get("video_fps", 25.0)
         err_cnt = st.session_state.get("error_count", 0)
+        det_cnt = max(st.session_state.get("detected_count", 1), 1)
+        dom_ex = st.session_state.get("dominant_ex", "Unknown")
+        mean_score = st.session_state.get("mean_form_score", 0.0)
 
         if len(frames) > 0:
-            err_ratio = (err_cnt / len(frames)) * 100.0
-            if err_ratio >= 20.0:
-                st.error(f"Overall Video Verdict: FORM ERROR DETECTED ({err_cnt}/{len(frames)} frames flagged, {err_ratio:.1f}%)")
+            err_ratio = (err_cnt / det_cnt) * 100.0
+            if mean_score < form_threshold or err_ratio >= 30.0:
+                st.error(
+                    f"Overall Video Verdict: **{dom_ex} – FORM ERROR DETECTED** "
+                    f"(Mean Form Score: {mean_score * 100:.1f}%, Flagged Frames: {err_cnt}/{det_cnt} [{err_ratio:.1f}%])"
+                )
             else:
-                st.success(f"Overall Video Verdict: CORRECT FORM ({len(frames) - err_cnt}/{len(frames)} frames valid)")
+                st.success(
+                    f"Overall Video Verdict: **{dom_ex} – CORRECT FORM** "
+                    f"(Mean Form Score: {mean_score * 100:.1f}%, Valid Frames: {det_cnt - err_cnt}/{det_cnt})"
+                )
 
             ctrl_col1, ctrl_col2 = st.columns([1, 4])
             with ctrl_col1:
