@@ -85,8 +85,8 @@ def create_biomechanical_flawed_copy(X_corr, rng):
     return X_bad
 
 
-def balance_dataset_per_exercise(X, y_exercise, y_form):
-    rng = np.random.default_rng(42)
+def balance_dataset_per_exercise(X, y_exercise, y_form, seed=42):
+    rng = np.random.default_rng(seed)
     X_all, y_ex_all, y_form_all = [X], [y_exercise], [y_form]
 
     for ex_idx in range(len(EXERCISE_CLASSES)):

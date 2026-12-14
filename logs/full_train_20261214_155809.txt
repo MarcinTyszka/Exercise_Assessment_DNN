@@ -1,0 +1,89 @@
+DNNDA Training Log - Started at 2026-12-14T15:58:09.391876
+--------------------------------------------------------------------------------
+Device: cuda | Hyperparameters: {'lr': 0.003, 'hidden_dim': 128, 'batch_size': 16, 'optimizer': 'Adam', 'sanity_check': False}
+Split summary -> Train: 3076 frames (3076 vids) | Val: 658 frames (658 vids) | Test: 660 frames (660 vids)
+Video ID overlap -> Train∩Val: 0 | Train∩Test: 0 | Val∩Test: 0
+After train balancing -> Train: 3076 frames (Correct: 1538, Error: 1538)
+Epoch [001/080] | Train Loss: 0.6219 | Ex Acc: 0.9673 | Form Acc: 0.8552 | Val Loss: 0.3320 | Val Ex Acc: 0.9924 | Val Form Acc: 0.9255 | Val F1: 0.9256
+Epoch [002/080] | Train Loss: 0.2220 | Ex Acc: 0.9929 | Form Acc: 0.9608 | Val Loss: 0.1861 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9605 | Val F1: 0.9602
+Epoch [003/080] | Train Loss: 0.1182 | Ex Acc: 0.9955 | Form Acc: 0.9747 | Val Loss: 0.1301 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9787 | Val F1: 0.9790
+Epoch [004/080] | Train Loss: 0.0954 | Ex Acc: 0.9948 | Form Acc: 0.9806 | Val Loss: 0.1529 | Val Ex Acc: 0.9878 | Val Form Acc: 0.9772 | Val F1: 0.9774
+Epoch [005/080] | Train Loss: 0.0745 | Ex Acc: 0.9968 | Form Acc: 0.9858 | Val Loss: 0.0994 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9818 | Val F1: 0.9820
+Epoch [006/080] | Train Loss: 0.0608 | Ex Acc: 0.9964 | Form Acc: 0.9900 | Val Loss: 0.1201 | Val Ex Acc: 0.9878 | Val Form Acc: 0.9833 | Val F1: 0.9834
+Epoch [007/080] | Train Loss: 0.0631 | Ex Acc: 0.9932 | Form Acc: 0.9900 | Val Loss: 0.1782 | Val Ex Acc: 0.9818 | Val Form Acc: 0.9711 | Val F1: 0.9712
+Epoch [008/080] | Train Loss: 0.0729 | Ex Acc: 0.9932 | Form Acc: 0.9867 | Val Loss: 0.0956 | Val Ex Acc: 0.9878 | Val Form Acc: 0.9878 | Val F1: 0.9879
+Epoch [009/080] | Train Loss: 0.0193 | Ex Acc: 0.9981 | Form Acc: 0.9968 | Val Loss: 0.1535 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9833 | Val F1: 0.9832
+Epoch [010/080] | Train Loss: 0.0333 | Ex Acc: 0.9994 | Form Acc: 0.9942 | Val Loss: 0.0775 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9924 | Val F1: 0.9924
+Epoch [011/080] | Train Loss: 0.0200 | Ex Acc: 0.9974 | Form Acc: 0.9977 | Val Loss: 0.0469 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [012/080] | Train Loss: 0.0216 | Ex Acc: 0.9984 | Form Acc: 0.9981 | Val Loss: 0.0486 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [013/080] | Train Loss: 0.0154 | Ex Acc: 0.9974 | Form Acc: 0.9984 | Val Loss: 0.0518 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [014/080] | Train Loss: 0.0896 | Ex Acc: 0.9922 | Form Acc: 0.9874 | Val Loss: 0.0973 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9863 | Val F1: 0.9865
+Epoch [015/080] | Train Loss: 0.0260 | Ex Acc: 0.9984 | Form Acc: 0.9968 | Val Loss: 0.0550 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [016/080] | Train Loss: 0.0165 | Ex Acc: 0.9994 | Form Acc: 0.9974 | Val Loss: 0.0511 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [017/080] | Train Loss: 0.0194 | Ex Acc: 0.9987 | Form Acc: 0.9971 | Val Loss: 0.0579 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [018/080] | Train Loss: 0.0202 | Ex Acc: 0.9984 | Form Acc: 0.9958 | Val Loss: 0.0613 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9970 | Val F1: 0.9970
+Epoch [019/080] | Train Loss: 0.0105 | Ex Acc: 0.9984 | Form Acc: 0.9984 | Val Loss: 0.0606 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9954 | Val F1: 0.9955
+Epoch [020/080] | Train Loss: 0.0087 | Ex Acc: 0.9987 | Form Acc: 1.0000 | Val Loss: 0.0661 | Val Ex Acc: 0.9909 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [021/080] | Train Loss: 0.0170 | Ex Acc: 0.9971 | Form Acc: 0.9984 | Val Loss: 0.0448 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [022/080] | Train Loss: 0.0169 | Ex Acc: 0.9971 | Form Acc: 0.9990 | Val Loss: 0.0425 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [023/080] | Train Loss: 0.0834 | Ex Acc: 0.9961 | Form Acc: 0.9903 | Val Loss: 0.1365 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9818 | Val F1: 0.9815
+Epoch [024/080] | Train Loss: 0.0535 | Ex Acc: 0.9964 | Form Acc: 0.9893 | Val Loss: 0.0656 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9970 | Val F1: 0.9970
+Epoch [025/080] | Train Loss: 0.0049 | Ex Acc: 0.9994 | Form Acc: 0.9997 | Val Loss: 0.1020 | Val Ex Acc: 0.9894 | Val Form Acc: 0.9924 | Val F1: 0.9924
+Epoch [026/080] | Train Loss: 0.0037 | Ex Acc: 0.9987 | Form Acc: 0.9994 | Val Loss: 0.0790 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9939
+Epoch [027/080] | Train Loss: 0.0025 | Ex Acc: 0.9997 | Form Acc: 1.0000 | Val Loss: 0.0863 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9939
+Epoch [028/080] | Train Loss: 0.0125 | Ex Acc: 0.9987 | Form Acc: 0.9987 | Val Loss: 0.0749 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [029/080] | Train Loss: 0.0060 | Ex Acc: 0.9994 | Form Acc: 0.9994 | Val Loss: 0.0672 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [030/080] | Train Loss: 0.0040 | Ex Acc: 0.9994 | Form Acc: 1.0000 | Val Loss: 0.0663 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9970 | Val F1: 0.9970
+Epoch [031/080] | Train Loss: 0.0009 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0673 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9970 | Val F1: 0.9970
+Epoch [032/080] | Train Loss: 0.0005 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0709 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [033/080] | Train Loss: 0.0004 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.1023 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9939
+Epoch [034/080] | Train Loss: 0.0352 | Ex Acc: 0.9977 | Form Acc: 0.9945 | Val Loss: 0.3753 | Val Ex Acc: 0.9726 | Val Form Acc: 0.9696 | Val F1: 0.9696
+Epoch [035/080] | Train Loss: 0.0872 | Ex Acc: 0.9961 | Form Acc: 0.9845 | Val Loss: 0.1469 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9863 | Val F1: 0.9862
+Epoch [036/080] | Train Loss: 0.0559 | Ex Acc: 0.9958 | Form Acc: 0.9909 | Val Loss: 0.0913 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9878 | Val F1: 0.9878
+Epoch [037/080] | Train Loss: 0.0202 | Ex Acc: 0.9981 | Form Acc: 0.9974 | Val Loss: 0.0870 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [038/080] | Train Loss: 0.0086 | Ex Acc: 0.9994 | Form Acc: 1.0000 | Val Loss: 0.0887 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9909 | Val F1: 0.9909
+Epoch [039/080] | Train Loss: 0.0290 | Ex Acc: 0.9984 | Form Acc: 0.9948 | Val Loss: 0.0954 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [040/080] | Train Loss: 0.0211 | Ex Acc: 0.9981 | Form Acc: 0.9977 | Val Loss: 0.0657 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9939
+Epoch [041/080] | Train Loss: 0.0086 | Ex Acc: 0.9994 | Form Acc: 0.9981 | Val Loss: 0.0674 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9954 | Val F1: 0.9955
+Epoch [042/080] | Train Loss: 0.0063 | Ex Acc: 0.9984 | Form Acc: 1.0000 | Val Loss: 0.0766 | Val Ex Acc: 0.9939 | Val Form Acc: 0.9939 | Val F1: 0.9939
+Epoch [043/080] | Train Loss: 0.0086 | Ex Acc: 0.9987 | Form Acc: 0.9997 | Val Loss: 0.0515 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9970 | Val F1: 0.9970
+Epoch [044/080] | Train Loss: 0.0020 | Ex Acc: 0.9990 | Form Acc: 1.0000 | Val Loss: 0.0487 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [045/080] | Train Loss: 0.0005 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0488 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [046/080] | Train Loss: 0.0003 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0487 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [047/080] | Train Loss: 0.0002 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0491 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [048/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0499 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [049/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0503 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [050/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0507 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [051/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0515 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [052/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0518 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [053/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0523 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [054/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0537 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [055/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0538 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [056/080] | Train Loss: 0.0000 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0539 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [057/080] | Train Loss: 0.0000 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0544 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9985 | Val F1: 0.9985
+Epoch [058/080] | Train Loss: 0.0066 | Ex Acc: 0.9994 | Form Acc: 1.0000 | Val Loss: 0.3192 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9696 | Val F1: 0.9703
+Epoch [059/080] | Train Loss: 0.2483 | Ex Acc: 0.9877 | Form Acc: 0.9757 | Val Loss: 0.3551 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9726 | Val F1: 0.9733
+Epoch [060/080] | Train Loss: 0.0425 | Ex Acc: 0.9981 | Form Acc: 0.9929 | Val Loss: 0.0463 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9894 | Val F1: 0.9894
+Epoch [061/080] | Train Loss: 0.0168 | Ex Acc: 0.9990 | Form Acc: 0.9968 | Val Loss: 0.0871 | Val Ex Acc: 0.9939 | Val Form Acc: 0.9863 | Val F1: 0.9863
+Epoch [062/080] | Train Loss: 0.0037 | Ex Acc: 0.9987 | Form Acc: 1.0000 | Val Loss: 0.0726 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9909 | Val F1: 0.9909
+Epoch [063/080] | Train Loss: 0.0085 | Ex Acc: 0.9984 | Form Acc: 1.0000 | Val Loss: 0.0542 | Val Ex Acc: 1.0000 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [064/080] | Train Loss: 0.0071 | Ex Acc: 0.9987 | Form Acc: 1.0000 | Val Loss: 0.0694 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9954 | Val F1: 0.9955
+Epoch [065/080] | Train Loss: 0.0157 | Ex Acc: 0.9971 | Form Acc: 1.0000 | Val Loss: 0.0955 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9909 | Val F1: 0.9909
+Epoch [066/080] | Train Loss: 0.0256 | Ex Acc: 0.9990 | Form Acc: 0.9968 | Val Loss: 0.0683 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9954 | Val F1: 0.9954
+Epoch [067/080] | Train Loss: 0.0151 | Ex Acc: 0.9994 | Form Acc: 0.9981 | Val Loss: 0.1002 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9863 | Val F1: 0.9865
+Epoch [068/080] | Train Loss: 0.0145 | Ex Acc: 0.9987 | Form Acc: 0.9990 | Val Loss: 0.1230 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9894 | Val F1: 0.9894
+Epoch [069/080] | Train Loss: 0.0196 | Ex Acc: 1.0000 | Form Acc: 0.9984 | Val Loss: 0.0603 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [070/080] | Train Loss: 0.0089 | Ex Acc: 1.0000 | Form Acc: 0.9987 | Val Loss: 0.1679 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9772 | Val F1: 0.9777
+Epoch [071/080] | Train Loss: 0.0076 | Ex Acc: 0.9997 | Form Acc: 0.9990 | Val Loss: 0.0751 | Val Ex Acc: 0.9954 | Val Form Acc: 0.9924 | Val F1: 0.9925
+Epoch [072/080] | Train Loss: 0.0018 | Ex Acc: 0.9994 | Form Acc: 1.0000 | Val Loss: 0.0711 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [073/080] | Train Loss: 0.0003 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0749 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [074/080] | Train Loss: 0.0002 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0760 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [075/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0777 | Val Ex Acc: 0.9970 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [076/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0802 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [077/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0821 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [078/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0842 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [079/080] | Train Loss: 0.0001 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0868 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+Epoch [080/080] | Train Loss: 0.0000 | Ex Acc: 1.0000 | Form Acc: 1.0000 | Val Loss: 0.0874 | Val Ex Acc: 0.9985 | Val Form Acc: 0.9939 | Val F1: 0.9940
+--------------------------------------------------------------------------------
+Held-Out Test Evaluation (Best Epoch 22): Test Loss: 0.0816 | Test Ex Acc: 0.9970 | Test Form Acc: 0.9909 | Test Form F1: 0.9910 (P: 0.9821, R: 1.0000)
+Training finished. Best Loss: 0.042477. Checkpoint saved.

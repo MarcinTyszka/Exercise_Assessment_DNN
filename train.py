@@ -24,7 +24,7 @@ def get_safe_device():
 def setup_text_logger(log_filepath):
     os.makedirs(os.path.dirname(log_filepath), exist_ok=True)
     with open(log_filepath, "w", encoding="utf-8") as f:
-        f.write(f"DNNDA Phase 2 Training Log - Started at {datetime.now().isoformat()}\n")
+        f.write(f"DNNDA Training Log - Started at {datetime.now().isoformat()}\n")
         f.write("-" * 80 + "\n")
 
 
@@ -34,7 +34,9 @@ def log_message(log_filepath, message):
         f.write(message + "\n")
 
 
-def save_checkpoint(filepath, model, optimizer, epoch, loss, hparams, feat_mean, feat_std):
+def save_checkpoint(
+    filepath, model, optimizer, epoch, loss, hparams, feat_mean, feat_std, test_indices=None
+):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     torch.save({
         "epoch": epoch,
@@ -82,7 +84,6 @@ def stratified_group_split(y_ex, y_form, video_ids, seed=42):
 
                 train_vids = set(unique_vids[:n_train_v])
                 val_vids = set(unique_vids[n_train_v:n_train_v + n_val_v])
-                test_vids = set(unique_vids[n_train_v + n_val_v:])
 
                 for idx in stratum_indices:
                     vid = video_ids[idx]
@@ -189,11 +190,30 @@ def run_training(args):
     log_message(log_file, f"Device: {device} | Hyperparameters: {hparams}")
 
     X, y_ex, y_form, video_ids = load_dataset_with_groups()
-    train_idx, val_idx, test_idx, split_warnings = stratified_group_split(y_ex, y_form, video_ids, seed=42)
+    train_idx, val_idx, test_idx, split_warnings = stratified_group_split(
+        y_ex, y_form, video_ids, seed=42
+    )
 
-    rng = np.random.default_rng(42)
-    perm = rng.permutation(len(X))
-    X, y_ex, y_form = X[perm], y_ex[perm], y_form[perm]
+    for w in split_warnings:
+        log_message(log_file, f"[SPLIT WARNING] {w}")
+
+    train_vids = set(video_ids[train_idx].tolist())
+    val_vids = set(video_ids[val_idx].tolist())
+    test_vids = set(video_ids[test_idx].tolist())
+    log_message(
+        log_file,
+        f"Split summary -> "
+        f"Train: {len(train_idx)} frames ({len(train_vids)} vids) | "
+        f"Val: {len(val_idx)} frames ({len(val_vids)} vids) | "
+        f"Test: {len(test_idx)} frames ({len(test_vids)} vids)"
+    )
+    log_message(
+        log_file,
+        f"Video ID overlap -> "
+        f"Train∩Val: {len(train_vids & val_vids)} | "
+        f"Train∩Test: {len(train_vids & test_vids)} | "
+        f"Val∩Test: {len(val_vids & test_vids)}"
+    )
 
     X_train_raw, y_ex_train_raw, y_form_train_raw = X[train_idx], y_ex[train_idx], y_form[train_idx]
     X_val, y_ex_val, y_form_val = X[val_idx], y_ex[val_idx], y_form[val_idx]
@@ -202,6 +222,11 @@ def run_training(args):
     X_train, y_ex_train, y_form_train = balance_dataset_per_exercise(
         X_train_raw, y_ex_train_raw, y_form_train_raw, seed=42
     )
+    log_message(
+        log_file,
+        f"After train balancing -> Train: {len(X_train)} frames "
+        f"(Correct: {int((y_form_train == 1.0).sum())}, Error: {int((y_form_train == 0.0).sum())})"
+    )
 
     feat_mean = X_train.mean(axis=0)
     feat_std = X_train.std(axis=0) + 1e-5
@@ -209,8 +234,16 @@ def run_training(args):
     X_train_norm = (X_train - feat_mean) / feat_std
     X_val_norm = (X_val - feat_mean) / feat_std
 
-    train_set = TensorDataset(torch.tensor(X_train_norm), torch.tensor(y_ex_train), torch.tensor(y_form_train))
-    val_set = TensorDataset(torch.tensor(X_val_norm), torch.tensor(y_ex_val), torch.tensor(y_form_val))
+    train_set = TensorDataset(
+        torch.tensor(X_train_norm, dtype=torch.float32),
+        torch.tensor(y_ex_train, dtype=torch.long),
+        torch.tensor(y_form_train, dtype=torch.float32)
+    )
+    val_set = TensorDataset(
+        torch.tensor(X_val_norm, dtype=torch.float32),
+        torch.tensor(y_ex_val, dtype=torch.long),
+        torch.tensor(y_form_val, dtype=torch.float32)
+    )
 
     train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=not args.sanity_check)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False)
@@ -218,7 +251,11 @@ def run_training(args):
     test_loader = None
     if len(X_test) > 0:
         X_test_norm = (X_test - feat_mean) / feat_std
-        test_set = TensorDataset(torch.tensor(X_test_norm), torch.tensor(y_ex_test), torch.tensor(y_form_test))
+        test_set = TensorDataset(
+            torch.tensor(X_test_norm, dtype=torch.float32),
+            torch.tensor(y_ex_test, dtype=torch.long),
+            torch.tensor(y_form_test, dtype=torch.float32)
+        )
         test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
 
     model = PoseBaseMLP(
@@ -356,13 +393,13 @@ def run_training(args):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="DNNDA Phase 2 Training & Sanity Check")
-    parser.add_argument("sanity_check", action="store_true", help="Overfit on a single batch")
-    parser.add_argument("epochs", type=int, default=80, help="Number of training epochs")
-    parser.add_argument("batch_size", type=int, default=16, help="Batch size")
-    parser.add_argument("lr", type=float, default=0.003, help="Learning rate")
-    parser.add_argument("hidden_dim", type=int, default=128, help="Hidden layer dimension")
-    parser.add_argument("optimizer", type=str, default="Adam", choices=["Adam", "SGD"])
+    parser = argparse.ArgumentParser(description="DNNDA Training & Sanity Check")
+    parser.add_argument("--sanity_check", action="store_true", help="Overfit on a single batch")
+    parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs")
+    parser.add_argument("--batch_size", type=int, default=16, help="Batch size")
+    parser.add_argument("--lr", type=float, default=0.003, help="Learning rate")
+    parser.add_argument("--hidden_dim", type=int, default=128, help="Hidden layer dimension")
+    parser.add_argument("--optimizer", type=str, default="Adam", choices=["Adam", "SGD"])
     args = parser.parse_args()
 
     run_training(args)
