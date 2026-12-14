@@ -3,12 +3,87 @@ import argparse
 from datetime import datetime
 import numpy as np
 import torch
-from torch.utils.data import TensorDataset, DataLoader
+from torch.utils.data import Dataset, DataLoader
 from torch.utils.tensorboard import SummaryWriter
 
 from feature_extraction import create_or_load_dataset, NUM_FEATURES, EXERCISE_CLASSES
 from build_dataset import balance_dataset_per_exercise
 from model import build_model, PoseAssessmentLoss
+
+# Symmetric Left/Right landmark index pairs in MediaPipe Pose (33 landmarks)
+MEDIAPIPE_LR_PAIRS = [
+    (1, 4), (2, 5), (3, 6), (7, 8), (9, 10),
+    (11, 12), (13, 14), (15, 16), (17, 18), (19, 20), (21, 22),
+    (23, 24), (25, 26), (27, 28), (29, 30), (31, 32)
+]
+# Symmetric Left/Right angle pairs in the last 12 biomechanical features
+BIOMECH_LR_PAIRS = [(0, 1), (2, 3), (4, 5), (6, 7)]
+
+
+class PoseDataset(Dataset):
+    def __init__(
+        self,
+        X_raw,
+        y_ex,
+        y_form,
+        feat_mean,
+        feat_std,
+        augment=False,
+        mirror_prob=0.5,
+        noise_std=0.025
+    ):
+        self.X_raw = X_raw.astype(np.float32)
+        self.y_ex = y_ex.astype(np.int64)
+        self.y_form = y_form.astype(np.float32)
+        self.feat_mean = feat_mean.astype(np.float32)
+        self.feat_std = feat_std.astype(np.float32)
+        self.augment = augment
+        self.mirror_prob = mirror_prob
+        self.noise_std = noise_std
+
+    def __len__(self):
+        return len(self.X_raw)
+
+    def _augment_sample(self, x):
+        x = x.copy()
+        lm = x[:132].reshape(33, 4)
+        bio = x[132:]
+
+        # 1. Anatomical horizontal mirroring (flip X + swap left/right joints and angles)
+        if np.random.rand() < self.mirror_prob:
+            lm[:, 0] = -lm[:, 0]
+            for l_idx, r_idx in MEDIAPIPE_LR_PAIRS:
+                lm[[l_idx, r_idx]] = lm[[r_idx, l_idx]]
+            for l_b, r_b in BIOMECH_LR_PAIRS:
+                bio[l_b], bio[r_b] = bio[r_b], bio[l_b]
+
+        # 2. Slight proportion/scale jitter on normalized 3D coordinates
+        scale = np.random.uniform(0.95, 1.05)
+        lm[:, :3] = np.clip(lm[:, :3] * scale, -3.0, 3.0)
+
+        # 3. Mild Gaussian jitter simulating MediaPipe landmark noise
+        if self.noise_std > 0.0:
+            lm[:, :3] = np.clip(
+                lm[:, :3] + np.random.normal(0.0, self.noise_std, size=(33, 3)).astype(np.float32),
+                -3.0, 3.0
+            )
+            bio += np.random.normal(0.0, self.noise_std * 0.5, size=bio.shape).astype(np.float32)
+            bio[:10] = np.clip(bio[:10], 0.0, 1.0)
+            bio[10] = np.clip(bio[10], 0.0, 1.5)
+            bio[11] = np.clip(bio[11], 0.0, 1.0)
+
+        x[:132] = lm.reshape(-1)
+        x[132:] = bio
+        return x
+
+    def __getitem__(self, idx):
+        x = self._augment_sample(self.X_raw[idx]) if self.augment else self.X_raw[idx]
+        x_norm = (x - self.feat_mean) / self.feat_std
+        return (
+            torch.from_numpy(x_norm),
+            torch.tensor(self.y_ex[idx], dtype=torch.long),
+            torch.tensor(self.y_form[idx], dtype=torch.float32)
+        )
 
 
 def set_seed(seed=42):
@@ -247,10 +322,8 @@ def log_error_analysis(log_file, test_metrics, test_video_ids):
         mean_form_prob = float(form_probs[vmask].mean())
         pred_form_v = 1.0 if mean_form_prob >= 0.5 else 0.0
 
-        ex_ok = pred_ex_v == true_ex_v
-        form_ok = pred_form_v == true_form_v
-        vid_ex_correct += int(ex_ok)
-        vid_form_correct += int(form_ok)
+        vid_ex_correct += int(pred_ex_v == true_ex_v)
+        vid_form_correct += int(pred_form_v == true_form_v)
 
         log_message(
             log_file,
@@ -286,6 +359,8 @@ def run_training(args):
         "dropout": args.dropout if args.model_type != "base_mlp" else 0.0,
         "label_smoothing": args.label_smoothing,
         "scheduler": args.scheduler,
+        "augment": args.augment,
+        "noise_std": args.noise_std if args.augment else 0.0,
         "sanity_check": args.sanity_check
     }
     log_message(log_file, f"Run: {run_prefix} | Device: {device} | Hyperparameters: {hparams}")
@@ -333,31 +408,20 @@ def run_training(args):
     feat_mean = X_train.mean(axis=0)
     feat_std = X_train.std(axis=0) + 1e-5
 
-    X_train_norm = (X_train - feat_mean) / feat_std
-    X_val_norm = (X_val - feat_mean) / feat_std
-
-    train_set = TensorDataset(
-        torch.tensor(X_train_norm, dtype=torch.float32),
-        torch.tensor(y_ex_train, dtype=torch.long),
-        torch.tensor(y_form_train, dtype=torch.float32)
+    train_set = PoseDataset(
+        X_train, y_ex_train, y_form_train, feat_mean, feat_std,
+        augment=(args.augment and not args.sanity_check),
+        mirror_prob=0.5,
+        noise_std=args.noise_std
     )
-    val_set = TensorDataset(
-        torch.tensor(X_val_norm, dtype=torch.float32),
-        torch.tensor(y_ex_val, dtype=torch.long),
-        torch.tensor(y_form_val, dtype=torch.float32)
-    )
+    val_set = PoseDataset(X_val, y_ex_val, y_form_val, feat_mean, feat_std, augment=False)
 
     train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=not args.sanity_check)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False)
 
     test_loader = None
     if len(X_test) > 0:
-        X_test_norm = (X_test - feat_mean) / feat_std
-        test_set = TensorDataset(
-            torch.tensor(X_test_norm, dtype=torch.float32),
-            torch.tensor(y_ex_test, dtype=torch.long),
-            torch.tensor(y_form_test, dtype=torch.float32)
-        )
+        test_set = PoseDataset(X_test, y_ex_test, y_form_test, feat_mean, feat_std, augment=False)
         test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
 
     model = build_model(
@@ -545,6 +609,8 @@ if __name__ == "__main__":
     parser.add_argument("--dropout", type=float, default=0.35, help="Dropout probability for reg_mlp")
     parser.add_argument("--label_smoothing", type=float, default=0.0, help="CrossEntropy label smoothing")
     parser.add_argument("--scheduler", type=str, default="none", choices=["none", "cosine"])
+    parser.add_argument("--augment", action="store_true", help="Enable pose mirroring, scaling, and jitter")
+    parser.add_argument("--noise_std", type=float, default=0.025, help="Gaussian noise std for pose augmentation")
     parser.add_argument("--patience", type=int, default=20, help="Early stopping patience (0 disables)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
