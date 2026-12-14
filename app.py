@@ -16,7 +16,7 @@ from feature_extraction import (
     EXERCISE_CLASSES,
     NUM_FEATURES
 )
-from model import PoseBaseMLP
+from model import build_model
 
 MODEL_PATH = "pose_landmarker_lite.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
@@ -69,7 +69,6 @@ def draw_pose_skeleton(rgb_image, landmarks, is_correct=True):
 
 @st.cache_resource
 def load_trained_model(checkpoint_path="checkpoints/latest_demo_model.pt"):
-    # Loads trained model checkpoint along with feature standardization stats and held-out test indices
     device = get_safe_device()
     feat_mean = np.zeros(NUM_FEATURES, dtype=np.float32)
     feat_std = np.ones(NUM_FEATURES, dtype=np.float32)
@@ -77,15 +76,24 @@ def load_trained_model(checkpoint_path="checkpoints/latest_demo_model.pt"):
 
     if os.path.exists(checkpoint_path):
         ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
-        hidden_dim = ckpt.get("hparams", {}).get("hidden_dim", 128)
-        model = PoseBaseMLP(input_dim=NUM_FEATURES, hidden_dim=hidden_dim, num_exercises=len(EXERCISE_CLASSES))
+        hparams = ckpt.get("hparams", {})
+        model_type = hparams.get("model_type", "base_mlp")
+        hidden_dim = hparams.get("hidden_dim", 128)
+        dropout = hparams.get("dropout", 0.35)
+        model = build_model(
+            model_type=model_type,
+            input_dim=NUM_FEATURES,
+            hidden_dim=hidden_dim,
+            num_exercises=len(EXERCISE_CLASSES),
+            dropout=dropout
+        )
         model.load_state_dict(ckpt["model_state_dict"])
         feat_mean = ckpt.get("feat_mean", feat_mean)
         feat_std = ckpt.get("feat_std", feat_std)
         test_indices = ckpt.get("test_indices", None)
-        status = f"Loaded trained checkpoint (Epoch {ckpt['epoch']}, Val Loss: {ckpt['loss']:.4f})"
+        status = f"Loaded {model_type} checkpoint (Epoch {ckpt['epoch']}, Val Loss: {ckpt['loss']:.4f})"
     else:
-        model = PoseBaseMLP(input_dim=NUM_FEATURES, hidden_dim=128, num_exercises=len(EXERCISE_CLASSES))
+        model = build_model("base_mlp", input_dim=NUM_FEATURES, hidden_dim=128, num_exercises=len(EXERCISE_CLASSES))
         status = "Warning: No checkpoint found. Run train.py first."
 
     model.to(device)

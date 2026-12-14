@@ -13,7 +13,7 @@
 | Exp | Model & Opis zmian | Hiperparametry | Best Epoch | Val Loss | Val Ex Acc | Val Form F1 | Test Loss | Test Ex Acc | Test Form Acc | Test Form F1 | Precision / Recall | Checkpoint |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Exp 0 (Baseline)** | `PoseBaseMLP` (bez regularyzacji, Phase 2 baseline) | `Adam`, `lr=0.003`, `bs=16`, `h=128` | 1 | 0.5209 | 92.55% | 0.9641 | 1.7974 | **73.61%** | **79.10%** | **0.8437** | 0.9388 / 0.7661 | `exp0_baseline_best.pt` |
-| **Exp 1** | `PoseRegularizedMLP` (`Dropout` + `LayerNorm` + `AdamW` + `CosineAnnealingLR`) | `AdamW`, `lr=0.001`, `wd=1e-2`, `drop=0.35` | - | - | - | - | - | - | - | - | - | `exp1_reg_best.pt` |
+| **Exp 1** | `PoseRegularizedMLP` (`Dropout` + `LayerNorm` + `AdamW` + `CosineAnnealingLR` + `LabelSmoothing`) | `AdamW`, `lr=0.001`, `wd=1e-2`, `drop=0.35`, `ls=0.05` | 14 | 0.6929 | 87.88% | 0.9668 | 2.2958 | **85.00%** | **79.57%** | **0.8435** | 0.9672 / 0.7478 (Vid: 10/10 Ex, 8/10 Form) | `exp1_reg_best.pt` |
 | **Exp 2** | `PoseRegularizedMLP` + Pose Data Augmentation (mirroring + szum 3D) | `AdamW`, `lr=0.001`, `wd=1e-2`, `drop=0.35` | - | - | - | - | - | - | - | - | - | `exp2_aug_best.pt` |
 | **Exp 3** | Model sekwencyjny (`1D-CNN` / `BiGRU` na oknach czasowych) + Augmentacja | `AdamW`, `lr=0.001`, `seq_len=16` | - | - | - | - | - | - | - | - | - | `exp3_seq_best.pt` |
 | **Exp 4** | Strojenie hiperparametrów (najlepsza architektura z Exp 1–3) | do uzupełnienia z HParams | - | - | - | - | - | - | - | - | - | `exp4_tuned_best.pt` |

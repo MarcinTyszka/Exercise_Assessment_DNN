@@ -8,7 +8,14 @@ from torch.utils.tensorboard import SummaryWriter
 
 from feature_extraction import create_or_load_dataset, NUM_FEATURES, EXERCISE_CLASSES
 from build_dataset import balance_dataset_per_exercise
-from model import PoseBaseMLP, PoseAssessmentLoss
+from model import build_model, PoseAssessmentLoss
+
+
+def set_seed(seed=42):
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def get_safe_device():
@@ -24,7 +31,7 @@ def get_safe_device():
 def setup_text_logger(log_filepath):
     os.makedirs(os.path.dirname(log_filepath), exist_ok=True)
     with open(log_filepath, "w", encoding="utf-8") as f:
-        f.write(f"DNNDA Training Log - Started at {datetime.now().isoformat()}\n")
+        f.write(f"DNNDA Phase 3 Training Log - Started at {datetime.now().isoformat()}\n")
         f.write("-" * 80 + "\n")
 
 
@@ -128,12 +135,15 @@ def compute_metrics(exercise_logits, form_logit, y_ex, y_form):
     return ex_acc, form_acc
 
 
-def evaluate_split(model, loader, criterion, device):
+def evaluate_split(model, loader, criterion, device, return_preds=False):
     model.eval()
     total_loss = 0.0
     total_samples = 0
     ex_correct = 0
     tp = fp = tn = fn = 0
+
+    all_ex_probs, all_ex_preds, all_ex_true = [], [], []
+    all_form_probs, all_form_preds, all_form_true = [], [], []
 
     with torch.no_grad():
         for bx, by_ex, by_form in loader:
@@ -145,14 +155,24 @@ def evaluate_split(model, loader, criterion, device):
             total_loss += loss.item() * batch_size
             total_samples += batch_size
 
+            ex_probs = torch.softmax(ex_logits, dim=1)
             pred_ex = torch.argmax(ex_logits, dim=1)
             ex_correct += (pred_ex == by_ex).sum().item()
 
-            pred_form = (torch.sigmoid(form_logit) >= 0.5).float()
+            form_probs = torch.sigmoid(form_logit)
+            pred_form = (form_probs >= 0.5).float()
             tp += ((pred_form == 1.0) & (by_form == 1.0)).sum().item()
             fp += ((pred_form == 1.0) & (by_form == 0.0)).sum().item()
             tn += ((pred_form == 0.0) & (by_form == 0.0)).sum().item()
             fn += ((pred_form == 0.0) & (by_form == 1.0)).sum().item()
+
+            if return_preds:
+                all_ex_probs.append(ex_probs.cpu().numpy())
+                all_ex_preds.append(pred_ex.cpu().numpy())
+                all_ex_true.append(by_ex.cpu().numpy())
+                all_form_probs.append(form_probs.cpu().numpy())
+                all_form_preds.append(pred_form.cpu().numpy())
+                all_form_true.append(by_form.cpu().numpy())
 
     denom = max(total_samples, 1)
     avg_loss = total_loss / denom
@@ -162,7 +182,7 @@ def evaluate_split(model, loader, criterion, device):
     recall = tp / max(tp + fn, 1)
     f1 = (2.0 * precision * recall) / max(precision + recall, 1e-8)
 
-    return {
+    result = {
         "loss": avg_loss,
         "ex_acc": ex_acc,
         "form_acc": form_acc,
@@ -170,28 +190,109 @@ def evaluate_split(model, loader, criterion, device):
         "recall": recall,
         "f1": f1
     }
+    if return_preds:
+        result["ex_probs"] = np.concatenate(all_ex_probs, axis=0)
+        result["ex_preds"] = np.concatenate(all_ex_preds, axis=0)
+        result["ex_true"] = np.concatenate(all_ex_true, axis=0)
+        result["form_probs"] = np.concatenate(all_form_probs, axis=0)
+        result["form_preds"] = np.concatenate(all_form_preds, axis=0)
+        result["form_true"] = np.concatenate(all_form_true, axis=0)
+    return result
+
+
+def log_error_analysis(log_file, test_metrics, test_video_ids):
+    ex_true = test_metrics["ex_true"]
+    ex_preds = test_metrics["ex_preds"]
+    ex_probs = test_metrics["ex_probs"]
+    form_true = test_metrics["form_true"]
+    form_preds = test_metrics["form_preds"]
+    form_probs = test_metrics["form_probs"]
+
+    num_classes = len(EXERCISE_CLASSES)
+    cm = np.zeros((num_classes, num_classes), dtype=np.int64)
+    for t, p in zip(ex_true, ex_preds):
+        cm[int(t), int(p)] += 1
+
+    log_message(log_file, "\nExercise Confusion Matrix (Rows=True, Cols=Pred):")
+    header = " " * 15 + "".join(f"{name[:11]:>12s}" for name in EXERCISE_CLASSES)
+    log_message(log_file, header)
+    for idx, name in enumerate(EXERCISE_CLASSES):
+        row_vals = "".join(f"{cm[idx, j]:12d}" for j in range(num_classes))
+        log_message(log_file, f"{name:15s}{row_vals}")
+
+    log_message(log_file, "\nPer-Exercise Breakdown (Held-Out Test):")
+    for idx, name in enumerate(EXERCISE_CLASSES):
+        mask = (ex_true == idx)
+        if np.sum(mask) == 0:
+            continue
+        cls_ex_acc = float(np.mean(ex_preds[mask] == ex_true[mask]))
+        cls_form_acc = float(np.mean(form_preds[mask] == form_true[mask]))
+        log_message(
+            log_file,
+            f"  - {name:14s}: Ex Acc = {cls_ex_acc:.4f} | Form Acc = {cls_form_acc:.4f} | Frames = {int(np.sum(mask))}"
+        )
+
+    unique_test_vids = np.unique(test_video_ids)
+    vid_ex_correct = 0
+    vid_form_correct = 0
+    log_message(log_file, f"\nVideo-Level Evaluation ({len(unique_test_vids)} unseen test videos):")
+    for vid in unique_test_vids:
+        vmask = (test_video_ids == vid)
+        true_ex_v = int(ex_true[vmask][0])
+        true_form_v = float(form_true[vmask][0])
+
+        mean_ex_prob = ex_probs[vmask].mean(axis=0)
+        pred_ex_v = int(np.argmax(mean_ex_prob))
+
+        mean_form_prob = float(form_probs[vmask].mean())
+        pred_form_v = 1.0 if mean_form_prob >= 0.5 else 0.0
+
+        ex_ok = pred_ex_v == true_ex_v
+        form_ok = pred_form_v == true_form_v
+        vid_ex_correct += int(ex_ok)
+        vid_form_correct += int(form_ok)
+
+        log_message(
+            log_file,
+            f"  - Video {vid:02d} | True: {EXERCISE_CLASSES[true_ex_v]:12s} ({'OK ' if true_form_v == 1.0 else 'ERR'}) "
+            f"| Pred: {EXERCISE_CLASSES[pred_ex_v]:12s} ({'OK ' if pred_form_v == 1.0 else 'ERR'}, p={mean_form_prob:.2f})"
+        )
+
+    n_vids = max(len(unique_test_vids), 1)
+    log_message(
+        log_file,
+        f"Video-Level Summary -> Ex Acc: {vid_ex_correct}/{n_vids} ({vid_ex_correct / n_vids:.4f}) | "
+        f"Form Acc: {vid_form_correct}/{n_vids} ({vid_form_correct / n_vids:.4f})"
+    )
 
 
 def run_training(args):
+    set_seed(args.seed)
     device = get_safe_device()
-    mode_name = "sanity_check" if args.sanity_check else "full_train"
+    default_name = "sanity_check" if args.sanity_check else f"{args.model_type}"
+    run_prefix = args.run_name if args.run_name else default_name
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    log_file = f"logs/{mode_name}_{timestamp}.txt"
+    log_file = f"logs/{run_prefix}_{timestamp}.txt"
     setup_text_logger(log_file)
 
     hparams = {
+        "model_type": args.model_type,
         "lr": args.lr,
         "hidden_dim": args.hidden_dim,
         "batch_size": args.batch_size,
         "optimizer": args.optimizer,
+        "weight_decay": args.weight_decay,
+        "dropout": args.dropout if args.model_type != "base_mlp" else 0.0,
+        "label_smoothing": args.label_smoothing,
+        "scheduler": args.scheduler,
         "sanity_check": args.sanity_check
     }
-    log_message(log_file, f"Device: {device} | Hyperparameters: {hparams}")
+    log_message(log_file, f"Run: {run_prefix} | Device: {device} | Hyperparameters: {hparams}")
 
     X, y_ex, y_form, video_ids = load_dataset_with_groups()
     train_idx, val_idx, test_idx, split_warnings = stratified_group_split(
-        y_ex, y_form, video_ids, seed=42
+        y_ex, y_form, video_ids, seed=args.seed
     )
 
     for w in split_warnings:
@@ -218,9 +319,10 @@ def run_training(args):
     X_train_raw, y_ex_train_raw, y_form_train_raw = X[train_idx], y_ex[train_idx], y_form[train_idx]
     X_val, y_ex_val, y_form_val = X[val_idx], y_ex[val_idx], y_form[val_idx]
     X_test, y_ex_test, y_form_test = X[test_idx], y_ex[test_idx], y_form[test_idx]
+    test_video_ids = video_ids[test_idx]
 
     X_train, y_ex_train, y_form_train = balance_dataset_per_exercise(
-        X_train_raw, y_ex_train_raw, y_form_train_raw, seed=42
+        X_train_raw, y_ex_train_raw, y_form_train_raw, seed=args.seed
     )
     log_message(
         log_file,
@@ -258,28 +360,48 @@ def run_training(args):
         )
         test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
 
-    model = PoseBaseMLP(
+    model = build_model(
+        model_type=args.model_type,
         input_dim=NUM_FEATURES,
         hidden_dim=args.hidden_dim,
-        num_exercises=len(EXERCISE_CLASSES)
+        num_exercises=len(EXERCISE_CLASSES),
+        dropout=args.dropout
     ).to(device)
 
     num_pos = max(float((y_form_train == 1.0).sum()), 1.0)
     num_neg = max(float((y_form_train == 0.0).sum()), 1.0)
     pos_weight = torch.tensor([num_neg / num_pos], device=device)
-    criterion = PoseAssessmentLoss(pos_weight=pos_weight)
+    criterion = PoseAssessmentLoss(pos_weight=pos_weight, label_smoothing=args.label_smoothing)
 
-    if args.optimizer.lower() == "adam":
-        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    opt_name = args.optimizer.lower()
+    if opt_name == "adamw":
+        optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    elif opt_name == "adam":
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     else:
-        optimizer = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=0.9)
+        optimizer = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=0.9, weight_decay=args.weight_decay)
 
-    writer = SummaryWriter(log_dir=f"runs/{mode_name}_{timestamp}")
+    scheduler = None
+    if not args.sanity_check and args.scheduler == "cosine":
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=args.epochs, eta_min=args.lr * 0.01
+        )
+
+    writer = SummaryWriter(log_dir=f"runs/{run_prefix}_{timestamp}")
     single_batch = next(iter(train_loader))
 
+    best_ckpt_path = (
+        "checkpoints/sanity_best.pt"
+        if args.sanity_check
+        else f"checkpoints/{run_prefix}_best.pt"
+    )
+
     best_tracked_loss = float("inf")
+    best_val_ex_acc = 0.0
+    best_val_f1 = 0.0
     final_ex_acc = 0.0
     final_form_acc = 0.0
+    epochs_no_improve = 0
 
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -294,6 +416,7 @@ def run_training(args):
             ex_logits, form_logit = model(bx)
             loss, _, _ = criterion(ex_logits, form_logit, by_ex, by_form)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
             optimizer.step()
 
             ex_acc, form_acc = compute_metrics(ex_logits, form_logit, by_ex, by_form)
@@ -309,9 +432,14 @@ def run_training(args):
         final_ex_acc = epoch_ex_acc
         final_form_acc = epoch_form_acc
 
+        current_lr = optimizer.param_groups[0]["lr"]
+        writer.add_scalar("LR", current_lr, epoch)
         writer.add_scalar("Loss/train", epoch_loss, epoch)
         writer.add_scalar("Accuracy/train_exercise", epoch_ex_acc, epoch)
         writer.add_scalar("Accuracy/train_form", epoch_form_acc, epoch)
+
+        if scheduler is not None:
+            scheduler.step()
 
         tracked_loss = epoch_loss
         val_info = ""
@@ -332,7 +460,7 @@ def run_training(args):
             )
 
         log_line = (
-            f"Epoch [{epoch:03d}/{args.epochs:03d}] | "
+            f"Epoch [{epoch:03d}/{args.epochs:03d}] | LR: {current_lr:.6f} | "
             f"Train Loss: {epoch_loss:.4f} | "
             f"Ex Acc: {epoch_ex_acc:.4f} | "
             f"Form Acc: {epoch_form_acc:.4f}{val_info}"
@@ -341,31 +469,41 @@ def run_training(args):
 
         if tracked_loss < best_tracked_loss:
             best_tracked_loss = tracked_loss
-            if args.sanity_check:
-                save_checkpoint(
-                    "checkpoints/sanity_best.pt", model, optimizer, epoch,
-                    best_tracked_loss, hparams, feat_mean, feat_std, test_indices=test_idx
-                )
-            else:
-                save_checkpoint(
-                    "checkpoints/best_model.pt", model, optimizer, epoch,
-                    best_tracked_loss, hparams, feat_mean, feat_std, test_indices=test_idx
-                )
+            epochs_no_improve = 0
+            if not args.sanity_check and len(val_loader) > 0:
+                best_val_ex_acc = val_metrics["ex_acc"]
+                best_val_f1 = val_metrics["f1"]
+
+            save_checkpoint(
+                best_ckpt_path, model, optimizer, epoch,
+                best_tracked_loss, hparams, feat_mean, feat_std, test_indices=test_idx
+            )
+            if not args.sanity_check:
                 save_checkpoint(
                     "checkpoints/latest_demo_model.pt", model, optimizer, epoch,
                     best_tracked_loss, hparams, feat_mean, feat_std, test_indices=test_idx
                 )
+        else:
+            epochs_no_improve += 1
+            if not args.sanity_check and args.patience > 0 and epochs_no_improve >= args.patience:
+                log_message(
+                    log_file,
+                    f"Early stopping triggered at epoch {epoch} (no val loss improvement for {args.patience} epochs)."
+                )
+                break
 
     hparam_metrics = {
         "hparam/best_loss": best_tracked_loss,
+        "hparam/best_val_ex_acc": best_val_ex_acc,
+        "hparam/best_val_f1": best_val_f1,
         "hparam/final_exercise_acc": final_ex_acc,
         "hparam/final_form_acc": final_form_acc
     }
 
-    if not args.sanity_check and test_loader is not None and os.path.exists("checkpoints/best_model.pt"):
-        best_ckpt = torch.load("checkpoints/best_model.pt", map_location=device, weights_only=False)
+    if not args.sanity_check and test_loader is not None and os.path.exists(best_ckpt_path):
+        best_ckpt = torch.load(best_ckpt_path, map_location=device, weights_only=False)
         model.load_state_dict(best_ckpt["model_state_dict"])
-        test_metrics = evaluate_split(model, test_loader, criterion, device)
+        test_metrics = evaluate_split(model, test_loader, criterion, device, return_preds=True)
 
         writer.add_scalar("Loss/test", test_metrics["loss"], best_ckpt["epoch"])
         writer.add_scalar("Accuracy/test_exercise", test_metrics["ex_acc"], best_ckpt["epoch"])
@@ -386,20 +524,29 @@ def run_training(args):
             f"Test Form F1: {test_metrics['f1']:.4f} "
             f"(P: {test_metrics['precision']:.4f}, R: {test_metrics['recall']:.4f})"
         )
+        log_error_analysis(log_file, test_metrics, test_video_ids)
 
     writer.add_hparams(hparam_dict=hparams, metric_dict=hparam_metrics)
     writer.close()
-    log_message(log_file, f"Training finished. Best Loss: {best_tracked_loss:.6f}. Checkpoint saved.")
+    log_message(log_file, f"\nTraining finished. Best Loss: {best_tracked_loss:.6f}. Saved to: {best_ckpt_path}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="DNNDA Training & Sanity Check")
+    parser = argparse.ArgumentParser(description="DNNDA Phase 3 Training & Experiments")
+    parser.add_argument("--run_name", type=str, default="", help="Custom prefix for logs, runs, and checkpoint")
+    parser.add_argument("--model_type", type=str, default="base_mlp", choices=["base_mlp", "reg_mlp"])
     parser.add_argument("--sanity_check", action="store_true", help="Overfit on a single batch")
     parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=16, help="Batch size")
     parser.add_argument("--lr", type=float, default=0.003, help="Learning rate")
     parser.add_argument("--hidden_dim", type=int, default=128, help="Hidden layer dimension")
-    parser.add_argument("--optimizer", type=str, default="Adam", choices=["Adam", "SGD"])
+    parser.add_argument("--optimizer", type=str, default="Adam", choices=["Adam", "AdamW", "SGD"])
+    parser.add_argument("--weight_decay", type=float, default=0.0, help="Weight decay (L2 regularization)")
+    parser.add_argument("--dropout", type=float, default=0.35, help="Dropout probability for reg_mlp")
+    parser.add_argument("--label_smoothing", type=float, default=0.0, help="CrossEntropy label smoothing")
+    parser.add_argument("--scheduler", type=str, default="none", choices=["none", "cosine"])
+    parser.add_argument("--patience", type=int, default=20, help="Early stopping patience (0 disables)")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
 
     run_training(args)
