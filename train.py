@@ -8,7 +8,7 @@ from torch.utils.tensorboard import SummaryWriter
 
 from feature_extraction import create_or_load_dataset, NUM_FEATURES, EXERCISE_CLASSES
 from build_dataset import balance_dataset_per_exercise
-from model import build_model, PoseAssessmentLoss
+from model import build_model, is_sequence_model, PoseAssessmentLoss
 
 # Symmetric Left/Right landmark index pairs in MediaPipe Pose (33 landmarks)
 MEDIAPIPE_LR_PAIRS = [
@@ -49,7 +49,6 @@ class PoseDataset(Dataset):
         lm = x[:132].reshape(33, 4)
         bio = x[132:]
 
-        # 1. Anatomical horizontal mirroring (flip X + swap left/right joints and angles)
         if np.random.rand() < self.mirror_prob:
             lm[:, 0] = -lm[:, 0]
             for l_idx, r_idx in MEDIAPIPE_LR_PAIRS:
@@ -57,11 +56,9 @@ class PoseDataset(Dataset):
             for l_b, r_b in BIOMECH_LR_PAIRS:
                 bio[l_b], bio[r_b] = bio[r_b], bio[l_b]
 
-        # 2. Slight proportion/scale jitter on normalized 3D coordinates
         scale = np.random.uniform(0.95, 1.05)
         lm[:, :3] = np.clip(lm[:, :3] * scale, -3.0, 3.0)
 
-        # 3. Mild Gaussian jitter simulating MediaPipe landmark noise
         if self.noise_std > 0.0:
             lm[:, :3] = np.clip(
                 lm[:, :3] + np.random.normal(0.0, self.noise_std, size=(33, 3)).astype(np.float32),
@@ -84,6 +81,141 @@ class PoseDataset(Dataset):
             torch.tensor(self.y_ex[idx], dtype=torch.long),
             torch.tensor(self.y_form[idx], dtype=torch.float32)
         )
+
+
+class PoseSequenceDataset(Dataset):
+    # Serves causal pose sequences (T, 144) with sequence-consistent pose augmentation
+    def __init__(
+        self,
+        X_all,
+        window_indices,
+        y_ex,
+        y_form,
+        feat_mean,
+        feat_std,
+        augment=False,
+        mirror_prob=0.5,
+        noise_std=0.015
+    ):
+        self.X_all = X_all.astype(np.float32)
+        self.window_indices = window_indices.astype(np.int64)
+        self.y_ex = y_ex.astype(np.int64)
+        self.y_form = y_form.astype(np.float32)
+        self.feat_mean = feat_mean.astype(np.float32)
+        self.feat_std = feat_std.astype(np.float32)
+        self.augment = augment
+        self.mirror_prob = mirror_prob
+        self.noise_std = noise_std
+
+    def __len__(self):
+        return len(self.window_indices)
+
+    def _augment_sequence(self, seq):
+        seq = seq.copy()  # (T, 144)
+        T = seq.shape[0]
+        lm = seq[:, :132].reshape(T, 33, 4)
+        bio = seq[:, 132:]
+
+        # 1. Sequence-consistent horizontal mirroring
+        if np.random.rand() < self.mirror_prob:
+            lm[:, :, 0] = -lm[:, :, 0]
+            for l_idx, r_idx in MEDIAPIPE_LR_PAIRS:
+                lm[:, [l_idx, r_idx], :] = lm[:, [r_idx, l_idx], :]
+            for l_b, r_b in BIOMECH_LR_PAIRS:
+                bio[:, [l_b, r_b]] = bio[:, [r_b, l_b]]
+
+        # 2. Sequence-consistent scale jitter
+        scale = np.random.uniform(0.95, 1.05)
+        lm[:, :, :3] = np.clip(lm[:, :, :3] * scale, -3.0, 3.0)
+
+        # 3. Mild per-frame Gaussian jitter
+        if self.noise_std > 0.0:
+            lm[:, :, :3] = np.clip(
+                lm[:, :, :3] + np.random.normal(0.0, self.noise_std, size=(T, 33, 3)).astype(np.float32),
+                -3.0, 3.0
+            )
+            bio += np.random.normal(0.0, self.noise_std * 0.5, size=bio.shape).astype(np.float32)
+            bio[:, :10] = np.clip(bio[:, :10], 0.0, 1.0)
+            bio[:, 10] = np.clip(bio[:, 10], 0.0, 1.5)
+            bio[:, 11] = np.clip(bio[:, 11], 0.0, 1.0)
+
+        seq[:, :132] = lm.reshape(T, -1)
+        seq[:, 132:] = bio
+        return seq
+
+    def __getitem__(self, idx):
+        seq = self.X_all[self.window_indices[idx]]
+        if self.augment:
+            seq = self._augment_sequence(seq)
+        seq_norm = (seq - self.feat_mean) / self.feat_std
+        return (
+            torch.from_numpy(seq_norm),
+            torch.tensor(self.y_ex[idx], dtype=torch.long),
+            torch.tensor(self.y_form[idx], dtype=torch.float32)
+        )
+
+
+def build_sequence_windows(indices, video_ids, y_ex, y_form, seq_len=16):
+    # Builds causal sliding windows of length seq_len strictly inside each video_id
+    window_indices = []
+    win_y_ex = []
+    win_y_form = []
+    win_vid_ids = []
+
+    indices = np.sort(np.asarray(indices, dtype=np.int64))
+    unique_vids = np.unique(video_ids[indices])
+
+    for vid in unique_vids:
+        vid_frames = indices[video_ids[indices] == vid]
+        for pos in range(len(vid_frames)):
+            start = pos - seq_len + 1
+            if start >= 0:
+                win = vid_frames[start:pos + 1]
+            else:
+                pad_count = -start
+                pad = np.full(pad_count, vid_frames[0], dtype=np.int64)
+                win = np.concatenate([pad, vid_frames[:pos + 1]])
+            target_idx = vid_frames[pos]
+            window_indices.append(win)
+            win_y_ex.append(y_ex[target_idx])
+            win_y_form.append(y_form[target_idx])
+            win_vid_ids.append(vid)
+
+    return (
+        np.array(window_indices, dtype=np.int64),
+        np.array(win_y_ex, dtype=np.int64),
+        np.array(win_y_form, dtype=np.float32),
+        np.array(win_vid_ids, dtype=np.int64)
+    )
+
+
+def balance_sequence_windows(win_indices, y_ex, y_form, seed=42):
+    # Balances real correct/error windows per exercise via oversampling (no synthetic artifacts)
+    rng = np.random.default_rng(seed)
+    w_all, ex_all, form_all = [win_indices], [y_ex], [y_form]
+
+    for ex_idx in range(len(EXERCISE_CLASSES)):
+        ex_mask = (y_ex == ex_idx)
+        corr_idx = np.where(ex_mask & (y_form == 1.0))[0]
+        err_idx = np.where(ex_mask & (y_form == 0.0))[0]
+        n_corr, n_err = len(corr_idx), len(err_idx)
+
+        if n_corr > n_err and n_err > 0:
+            chosen = rng.choice(err_idx, size=n_corr - n_err, replace=True)
+            w_all.append(win_indices[chosen])
+            ex_all.append(y_ex[chosen])
+            form_all.append(y_form[chosen])
+        elif n_err > n_corr and n_corr > 0:
+            chosen = rng.choice(corr_idx, size=n_err - n_corr, replace=True)
+            w_all.append(win_indices[chosen])
+            ex_all.append(y_ex[chosen])
+            form_all.append(y_form[chosen])
+
+    return (
+        np.concatenate(w_all, axis=0),
+        np.concatenate(ex_all, axis=0),
+        np.concatenate(form_all, axis=0)
+    )
 
 
 def set_seed(seed=42):
@@ -342,6 +474,7 @@ def log_error_analysis(log_file, test_metrics, test_video_ids):
 def run_training(args):
     set_seed(args.seed)
     device = get_safe_device()
+    use_seq = is_sequence_model(args.model_type)
     default_name = "sanity_check" if args.sanity_check else f"{args.model_type}"
     run_prefix = args.run_name if args.run_name else default_name
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -351,6 +484,7 @@ def run_training(args):
 
     hparams = {
         "model_type": args.model_type,
+        "seq_len": args.seq_len if use_seq else 1,
         "lr": args.lr,
         "hidden_dim": args.hidden_dim,
         "batch_size": args.batch_size,
@@ -391,38 +525,79 @@ def run_training(args):
         f"Val∩Test: {len(val_vids & test_vids)}"
     )
 
-    X_train_raw, y_ex_train_raw, y_form_train_raw = X[train_idx], y_ex[train_idx], y_form[train_idx]
-    X_val, y_ex_val, y_form_val = X[val_idx], y_ex[val_idx], y_form[val_idx]
-    X_test, y_ex_test, y_form_test = X[test_idx], y_ex[test_idx], y_form[test_idx]
-    test_video_ids = video_ids[test_idx]
+    if use_seq:
+        feat_mean = X[train_idx].mean(axis=0)
+        feat_std = X[train_idx].std(axis=0) + 1e-5
 
-    X_train, y_ex_train, y_form_train = balance_dataset_per_exercise(
-        X_train_raw, y_ex_train_raw, y_form_train_raw, seed=args.seed
-    )
-    log_message(
-        log_file,
-        f"After train balancing -> Train: {len(X_train)} frames "
-        f"(Correct: {int((y_form_train == 1.0).sum())}, Error: {int((y_form_train == 0.0).sum())})"
-    )
+        tr_win_raw, tr_ex_raw, tr_form_raw, _ = build_sequence_windows(
+            train_idx, video_ids, y_ex, y_form, seq_len=args.seq_len
+        )
+        tr_win, y_ex_train, y_form_train = balance_sequence_windows(
+            tr_win_raw, tr_ex_raw, tr_form_raw, seed=args.seed
+        )
+        log_message(
+            log_file,
+            f"Sequence windows (seq_len={args.seq_len}) after train oversampling -> "
+            f"Train: {len(tr_win)} windows "
+            f"(Correct: {int((y_form_train == 1.0).sum())}, Error: {int((y_form_train == 0.0).sum())})"
+        )
 
-    feat_mean = X_train.mean(axis=0)
-    feat_std = X_train.std(axis=0) + 1e-5
+        val_win, val_ex, val_form, _ = build_sequence_windows(
+            val_idx, video_ids, y_ex, y_form, seq_len=args.seq_len
+        )
 
-    train_set = PoseDataset(
-        X_train, y_ex_train, y_form_train, feat_mean, feat_std,
-        augment=(args.augment and not args.sanity_check),
-        mirror_prob=0.5,
-        noise_std=args.noise_std
-    )
-    val_set = PoseDataset(X_val, y_ex_val, y_form_val, feat_mean, feat_std, augment=False)
+        train_set = PoseSequenceDataset(
+            X, tr_win, y_ex_train, y_form_train, feat_mean, feat_std,
+            augment=(args.augment and not args.sanity_check),
+            mirror_prob=0.5,
+            noise_std=args.noise_std
+        )
+        val_set = PoseSequenceDataset(X, val_win, val_ex, val_form, feat_mean, feat_std, augment=False)
 
-    train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=not args.sanity_check)
-    val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False)
+        train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=not args.sanity_check, drop_last=True)
+        val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False)
 
-    test_loader = None
-    if len(X_test) > 0:
-        test_set = PoseDataset(X_test, y_ex_test, y_form_test, feat_mean, feat_std, augment=False)
-        test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
+        test_loader = None
+        test_video_ids = np.array([], dtype=np.int64)
+        if len(test_idx) > 0:
+            te_win, te_ex, te_form, test_video_ids = build_sequence_windows(
+                test_idx, video_ids, y_ex, y_form, seq_len=args.seq_len
+            )
+            test_set = PoseSequenceDataset(X, te_win, te_ex, te_form, feat_mean, feat_std, augment=False)
+            test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
+    else:
+        X_train_raw, y_ex_train_raw, y_form_train_raw = X[train_idx], y_ex[train_idx], y_form[train_idx]
+        X_val, y_ex_val, y_form_val = X[val_idx], y_ex[val_idx], y_form[val_idx]
+        X_test, y_ex_test, y_form_test = X[test_idx], y_ex[test_idx], y_form[test_idx]
+        test_video_ids = video_ids[test_idx]
+
+        X_train, y_ex_train, y_form_train = balance_dataset_per_exercise(
+            X_train_raw, y_ex_train_raw, y_form_train_raw, seed=args.seed
+        )
+        log_message(
+            log_file,
+            f"After train balancing -> Train: {len(X_train)} frames "
+            f"(Correct: {int((y_form_train == 1.0).sum())}, Error: {int((y_form_train == 0.0).sum())})"
+        )
+
+        feat_mean = X_train.mean(axis=0)
+        feat_std = X_train.std(axis=0) + 1e-5
+
+        train_set = PoseDataset(
+            X_train, y_ex_train, y_form_train, feat_mean, feat_std,
+            augment=(args.augment and not args.sanity_check),
+            mirror_prob=0.5,
+            noise_std=args.noise_std
+        )
+        val_set = PoseDataset(X_val, y_ex_val, y_form_val, feat_mean, feat_std, augment=False)
+
+        train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=not args.sanity_check)
+        val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False)
+
+        test_loader = None
+        if len(X_test) > 0:
+            test_set = PoseDataset(X_test, y_ex_test, y_form_test, feat_mean, feat_std, augment=False)
+            test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False)
 
     model = build_model(
         model_type=args.model_type,
@@ -598,7 +773,8 @@ def run_training(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="DNNDA Phase 3 Training & Experiments")
     parser.add_argument("--run_name", type=str, default="", help="Custom prefix for logs, runs, and checkpoint")
-    parser.add_argument("--model_type", type=str, default="base_mlp", choices=["base_mlp", "reg_mlp"])
+    parser.add_argument("--model_type", type=str, default="base_mlp", choices=["base_mlp", "reg_mlp", "cnn1d", "bigru"])
+    parser.add_argument("--seq_len", type=int, default=16, help="Temporal window length for cnn1d / bigru")
     parser.add_argument("--sanity_check", action="store_true", help="Overfit on a single batch")
     parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=16, help="Batch size")
@@ -606,7 +782,7 @@ if __name__ == "__main__":
     parser.add_argument("--hidden_dim", type=int, default=128, help="Hidden layer dimension")
     parser.add_argument("--optimizer", type=str, default="Adam", choices=["Adam", "AdamW", "SGD"])
     parser.add_argument("--weight_decay", type=float, default=0.0, help="Weight decay (L2 regularization)")
-    parser.add_argument("--dropout", type=float, default=0.35, help="Dropout probability for reg_mlp")
+    parser.add_argument("--dropout", type=float, default=0.35, help="Dropout probability")
     parser.add_argument("--label_smoothing", type=float, default=0.0, help="CrossEntropy label smoothing")
     parser.add_argument("--scheduler", type=str, default="none", choices=["none", "cosine"])
     parser.add_argument("--augment", action="store_true", help="Enable pose mirroring, scaling, and jitter")
